@@ -1,0 +1,26 @@
+overlap types among linked pairs: {'nested': 30, 'same_end': 2437, 'same_start': 0, 'partial': 1933}
+overlap / shorter clip quantiles: [0.463 0.5   0.996 1.    1.   ]
+clips whose end is followed (next 50 Hz sample, speed within 0.3 m/s) by another clip's start: 0.021
+              track  N_train  mean_dur_s  pairs  implied_footage_h  implied_laps  p_val_overlaps_train
+     2025_abu_dhabi      461        8.26    117               4.17         161.2                 0.398
+    2025_australian      550        8.12    105               6.50         273.9                 0.317
+      2025_austrian      245        7.79      4              32.49        1581.9                 0.032
+    2025_azerbaijan      695        9.41    368               3.43          88.3                 0.653
+       2025_bahrain      363        9.34     70               4.89         177.1                 0.320
+       2025_belgian      896        8.70    337               5.76         170.2                 0.529
+       2025_british      543        8.78    138               5.21         171.2                 0.398
+      2025_canadian      910        8.94    280               7.34         276.7                 0.460
+       2025_chinese     1317        8.15    301              13.05         395.5                 0.367
+2025_emilia-romagna      306        7.09     23               8.02         330.8                 0.140
+     2025_hungarian      335        7.71      0             240.24       10182.3                 0.006
+       2025_italian      391        9.45    113               3.55         142.8                 0.439
+      2025_japanese      525        8.20    110               5.71         208.0                 0.342
+     2025_las_vegas     2255        9.86   1917               7.26         161.9                 0.817
+   2025_mexico_city      298        8.52     37               5.68         190.9                 0.220
+        2025_monaco     1042        8.36    289               8.72         287.7                 0.426
+         2025_qatar     2103        8.92    817              13.41         483.5                 0.540
+     2025_singapore      557        8.40    134               5.40         170.8                 0.382
+       2025_spanish      403        8.09     67               5.45         242.8                 0.283
+ 2025_united_states     1045        8.82    248              10.79         341.2                 0.378
+weighted mean p(val clip overlaps >=1 train clip | random split): 0.468
+share of train clips overlapping >=1 other train clip: 0.479

@@ -1,0 +1,10 @@
+2026-11-30 14:28:05,473 - __main__ - INFO - Searching arXiv...
+2026-11-30 14:28:05,473 - arxiv - INFO - Requesting page (first: True, try: 0): https://export.arxiv.org/api/query?search_query=abs%3A%22visual+odometry%22+AND+abs%3A%22map%22+AND+abs%3A%22global+localization%22+AND+submittedDate%3A%5B200501010000+TO+99991231235959%5D&id_list=&sortBy=relevance&sortOrder=descending&start=0&max_results=100
+2026-11-30 14:28:05,540 - arxiv - INFO - Sleeping: 2.999984 seconds
+2026-11-30 14:28:08,542 - arxiv - INFO - Requesting page (first: True, try: 1): https://export.arxiv.org/api/query?search_query=abs%3A%22visual+odometry%22+AND+abs%3A%22map%22+AND+abs%3A%22global+localization%22+AND+submittedDate%3A%5B200501010000+TO+99991231235959%5D&id_list=&sortBy=relevance&sortOrder=descending&start=0&max_results=100
+2026-11-30 14:28:08,571 - arxiv - INFO - Sleeping: 2.999981 seconds
+2026-11-30 14:28:11,576 - arxiv - INFO - Requesting page (first: True, try: 2): https://export.arxiv.org/api/query?search_query=abs%3A%22visual+odometry%22+AND+abs%3A%22map%22+AND+abs%3A%22global+localization%22+AND+submittedDate%3A%5B200501010000+TO+99991231235959%5D&id_list=&sortBy=relevance&sortOrder=descending&start=0&max_results=100
+2026-11-30 14:28:11,606 - arxiv - INFO - Sleeping: 2.999972 seconds
+2026-11-30 14:28:14,609 - arxiv - INFO - Requesting page (first: True, try: 3): https://export.arxiv.org/api/query?search_query=abs%3A%22visual+odometry%22+AND+abs%3A%22map%22+AND+abs%3A%22global+localization%22+AND+submittedDate%3A%5B200501010000+TO+99991231235959%5D&id_list=&sortBy=relevance&sortOrder=descending&start=0&max_results=100
+2026-11-30 14:28:14,635 - __main__ - ERROR - Error searching arXiv: Page request resulted in HTTP 429 (https://export.arxiv.org/api/query?search_query=abs%3A%22visual+odometry%22+AND+abs%3A%22map%22+AND+abs%3A%22global+localization%22+AND+submittedDate%3A%5B200501010000+TO+99991231235959%5D&id_list=&sortBy=relevance&sortOrder=descending&start=0&max_results=100)
+2026-11-30 14:28:14,636 - __main__ - INFO - Deduplicating 0 papers...

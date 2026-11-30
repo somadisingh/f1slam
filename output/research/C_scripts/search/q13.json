@@ -1,0 +1,60 @@
+[
+  {
+    "title": "OrienterNet: Visual Localization in 2D Public Maps with Neural Matching",
+    "authors": [
+      "Paul-Edouard Sarlin",
+      "Daniel DeTone",
+      "Tsun-Yi Yang",
+      "Armen Avetisyan",
+      "Julian Straub",
+      "Tomasz Malisiewicz",
+      "Samuel Rota Bulo",
+      "Richard Newcombe",
+      "Peter Kontschieder",
+      "Vasileios Balntas"
+    ],
+    "year": 2023,
+    "venue": "arXiv",
+    "abstract": "Humans can orient themselves in their 3D environments using simple 2D maps. Differently, algorithms for visual localization mostly rely on complex 3D point clouds that are expensive to build, store, and maintain over time. We bridge this gap by introducing OrienterNet, the first deep neural network that can localize an image with sub-meter accuracy using the same 2D semantic maps that humans use. OrienterNet estimates the location and orientation of a query image by matching a neural Bird's-Eye View with open and globally available maps from OpenStreetMap, enabling anyone to localize anywhere such maps are available. OrienterNet is supervised only by camera poses but learns to perform semantic matching with a wide range of map elements in an end-to-end manner. To enable this, we introduce a large crowd-sourced dataset of images captured across 12 cities from the diverse viewpoints of cars, bikes, and pedestrians. OrienterNet generalizes to new datasets and pushes the state of the art in both robotics and AR scenarios. The code and trained model will be released publicly.",
+    "url": "http://arxiv.org/abs/2304.02009v1",
+    "doi": null,
+    "citation_count": 0,
+    "source": "arxiv"
+  },
+  {
+    "title": "MapLocNet: Coarse-to-Fine Feature Registration for Visual Re-Localization in Navigation Maps",
+    "authors": [
+      "Hang Wu",
+      "Zhenghao Zhang",
+      "Siyuan Lin",
+      "Xiangru Mu",
+      "Qiang Zhao",
+      "Ming Yang",
+      "Tong Qin"
+    ],
+    "year": 2024,
+    "venue": "arXiv",
+    "abstract": "Robust localization is the cornerstone of autonomous driving, especially in challenging urban environments where GPS signals suffer from multipath errors. Traditional localization approaches rely on high-definition (HD) maps, which consist of precisely annotated landmarks. However, building HD map is expensive and challenging to scale up. Given these limitations, leveraging navigation maps has emerged as a promising low-cost alternative for localization. Current approaches based on navigation maps can achieve highly accurate localization, but their complex matching strategies lead to unacceptable inference latency that fails to meet the real-time demands. To address these limitations, we propose a novel transformer-based neural re-localization method. Inspired by image registration, our approach performs a coarse-to-fine neural feature registration between navigation map and visual bird's-eye view features. Our method significantly outperforms the current state-of-the-art OrienterNet on both the nuScenes and Argoverse datasets, which is nearly 10%/20% localization accuracy and 30/16 FPS improvement on single-view and surround-view input settings, separately. We highlight that our research presents an HD-map-free localization method for autonomous driving, offering cost-effective, reliable, and scalable performance in challenging driving environments.",
+    "url": "http://arxiv.org/abs/2407.08561v1",
+    "doi": null,
+    "citation_count": 0,
+    "source": "arxiv"
+  },
+  {
+    "title": "DiffVL: Diffusion-Based Visual Localization on 2D Maps via BEV-Conditioned GPS Denoising",
+    "authors": [
+      "Li Gao",
+      "Hongyang Sun",
+      "Liu Liu",
+      "Yunhao Li",
+      "Yang Cai"
+    ],
+    "year": 2025,
+    "venue": "arXiv",
+    "abstract": "Accurate visual localization is crucial for autonomous driving, yet existing methods face a fundamental dilemma: While high-definition (HD) maps provide high-precision localization references, their costly construction and maintenance hinder scalability, which drives research toward standard-definition (SD) maps like OpenStreetMap. Current SD-map-based approaches primarily focus on Bird's-Eye View (BEV) matching between images and maps, overlooking a ubiquitous signal-noisy GPS. Although GPS is readily available, it suffers from multipath errors in urban environments. We propose DiffVL, the first framework to reformulate visual localization as a GPS denoising task using diffusion models. Our key insight is that noisy GPS trajectory, when conditioned on visual BEV features and SD maps, implicitly encode the true pose distribution, which can be recovered through iterative diffusion refinement. DiffVL, unlike prior BEV-matching methods (e.g., OrienterNet) or transformer-based registration approaches, learns to reverse GPS noise perturbations by jointly modeling GPS, SD map, and visual signals, achieving sub-meter accuracy without relying on HD maps. Experiments on multiple datasets demonstrate that our method achieves state-of-the-art accuracy compared to BEV-matching baselines. Crucially, our work proves that diffusion models can enable scalable localization by treating noisy GPS as a generative prior-making a paradigm shift from traditional matching-based methods.",
+    "url": "http://arxiv.org/abs/2509.14565v2",
+    "doi": null,
+    "citation_count": 0,
+    "source": "arxiv"
+  }
+]

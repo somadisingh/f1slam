@@ -1,0 +1,1003 @@
+{
+ "stream": "D_learning_formulation",
+ "date": "2026-11-30",
+ "tool": "academic-research-plugin/lib/paper_search.py --sources arxiv --date-start 2012-01 --max-results 20 --output json; WebSearch; WebFetch; curl of arxiv.org/abs and arxiv.org/bibtex",
+ "notes": [
+  "arXiv export API returned HTTP 429 (rate limit, shared with 4 parallel streams) from query q10 onward; retried with 45 s back-off x3 then stopped to avoid hammering the API. Not bypassed. Missing coverage replaced by WebSearch queries and by targeted verification of known/seed arXiv ids via arxiv.org/abs pages (which were reachable).",
+  "S2 and DBLP not used (protocol: rate-limited / bot-checked)."
+ ],
+ "arxiv_api_queries": [
+  {
+   "id": "q01",
+   "query": "abs:\"V-JEPA\" AND abs:\"video\"",
+   "result_count": 20,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "EmbodiSwap for Zero-Shot Robot Imitation Learning",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2510.03706v1"
+    },
+    {
+     "title": "Video Joint-Embedding Predictive Architectures for Facial Expression Recognition",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2601.09524v1"
+    },
+    {
+     "title": "Self-Supervised Ultrasound-Video Segmentation with Feature Prediction and 3D Localised Loss",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2507.18424v1"
+    },
+    {
+     "title": "V-JEPA-LM: Video-Language Models That Read Dynamics Beyond Static, Text-Aligned Representations",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2611.17831v1"
+    },
+    {
+     "title": "WA-JEPA: Rethinking the Video JEPA Paradigm for World-Action Modeling in Autonomous Driving",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2608.20974v2"
+    },
+    {
+     "title": "V-JEPA Hand: Simple, Accurate and Fast 3D Hand and Camera Trajectory Recovery from Egocentric Videos",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2610.26780v1"
+    },
+    {
+     "title": "VR-JEPA: Learning Contrastive-State Latent Guidance for Generation-based Video Reasoning",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2609.40129v1"
+    },
+    {
+     "title": "V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2506.09985v1"
+    }
+   ]
+  },
+  {
+   "id": "q02",
+   "query": "abs:\"VideoMAE\" AND abs:\"dual masking\"",
+   "result_count": 1,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "VideoMAE V2: Scaling Video Masked Autoencoders with Dual Masking",
+     "year": 2023,
+     "url": "http://arxiv.org/abs/2303.16727v2"
+    }
+   ]
+  },
+  {
+   "id": "q03",
+   "query": "abs:\"InternVideo2\"",
+   "result_count": 11,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "MobileViCLIP: An Efficient Video-Text Model for Mobile Devices",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2508.07312v1"
+    },
+    {
+     "title": "InternVQA: Advancing Compressed Video Quality Assessment with Distilling Large Foundation Model",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2502.19026v1"
+    },
+    {
+     "title": "InternVideo2: Scaling Foundation Models for Multimodal Video Understanding",
+     "year": 2024,
+     "url": "http://arxiv.org/abs/2403.15377v4"
+    },
+    {
+     "title": "TWLV-I: Analysis and Insights from Holistic Evaluation on Video Foundation Models",
+     "year": 2024,
+     "url": "http://arxiv.org/abs/2408.11318v2"
+    },
+    {
+     "title": "FDDet: Frequency-Decoupling for Boundary Refinement in Temporal Action Detection",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2504.00647v1"
+    },
+    {
+     "title": "Sparse-Dense Side-Tuner for efficient Video Temporal Grounding",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2507.07744v1"
+    },
+    {
+     "title": "Compositional Failure in Audio-Visual LLMs: Late-Layer Prior Dominance Under Cross-modal Conflict",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2608.27785v2"
+    },
+    {
+     "title": "Feature Hallucination for Self-supervised Action Recognition",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2506.20342v1"
+    }
+   ]
+  },
+  {
+   "id": "q04",
+   "query": "abs:\"VideoPrism\"",
+   "result_count": 7,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "VideoPrism: A Foundational Visual Encoder for Video Understanding",
+     "year": 2024,
+     "url": "http://arxiv.org/abs/2402.13217v3"
+    },
+    {
+     "title": "Benchmarking Video Foundation Models for Remote Parkinson's Disease Screening",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2602.13507v2"
+    },
+    {
+     "title": "VEDJE: Video-Efficient Discriminative Joint Encoder for Scalable Video-Text Retrieval",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2610.11850v2"
+    },
+    {
+     "title": "Video Based Assessment of Surgical Skills Using Frozen Pretrained Video Foundation Models",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2609.19772v1"
+    },
+    {
+     "title": "A non-invasive video-based method for individual identification of wildlife using gait dynamics",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2607.04518v1"
+    },
+    {
+     "title": "Latent Video Prediction for World Modeling: An Evaluation Uncovering Intriguing Favorable Evidence",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2605.15618v2"
+    },
+    {
+     "title": "The Planning Limits of Latent World Models",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2609.39235v1"
+    }
+   ]
+  },
+  {
+   "id": "q05",
+   "query": "abs:\"DINOv3\"",
+   "result_count": 20,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "Segmentation-Guided Spatial Indexing for Generalizable and Explainable Deepfake Detection",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2606.00098v1"
+    },
+    {
+     "title": "Emergent Region-Level Facial Correspondence in Frozen Vision Foundation Models",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2607.14423v1"
+    },
+    {
+     "title": "CrevasseSeg: A Label-Efficient UAV Crevasse Segmentation Framework",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2608.15790v3"
+    },
+    {
+     "title": "AD-DINOv3: Enhancing DINOv3 for Zero-Shot Anomaly Detection with Anomaly-Aware Calibration",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2509.14084v2"
+    },
+    {
+     "title": "DINOv3-Guided Cross Fusion Framework for Semantic-aware CT generation from MRI and CBCT",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2511.12098v1"
+    },
+    {
+     "title": "GramLoop: Training-Free Gram-Gated Replay for Robust Dense Prediction",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2608.29113v2"
+    },
+    {
+     "title": "An effective interactive brain cytoarchitectonic parcellation framework using pretrained foundation model",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2601.10412v1"
+    },
+    {
+     "title": "Resolution scaling governs DINOv3 transfer performance in chest radiograph classification",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2510.07191v3"
+    }
+   ]
+  },
+  {
+   "id": "q06",
+   "query": "abs:\"SigLIP 2\"",
+   "result_count": 20,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "Breaking Language Barriers or Reinforcing Bias? A Study of Gender and Racial Disparities in Multilingual Contrastive Vision Language Models",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2505.14160v4"
+    },
+    {
+     "title": "ClearVision: Leveraging CycleGAN and SigLIP-2 for Robust All-Weather Classification in Traffic Camera Imagery",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2504.19684v2"
+    },
+    {
+     "title": "Token Pruning Needs a Protected Sink Token: Coherent Spatial Aggregation in Vision Transformers",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2611.31025v2"
+    },
+    {
+     "title": "SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2502.14786v1"
+    },
+    {
+     "title": "CuRe: Cultural Gaps in the Long Tail of Text-to-Image Systems",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2506.08071v1"
+    },
+    {
+     "title": "Exploring Image-Text Alignment for Radio Galaxy Morphologies",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2607.06305v1"
+    },
+    {
+     "title": "D-Scope: Decomposing and Steering Diffusion Transformers with Sparse Autoencoders",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2609.39625v1"
+    },
+    {
+     "title": "Representation Risk in Pretrained Image Encoders",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2609.35470v1"
+    }
+   ]
+  },
+  {
+   "id": "q07",
+   "query": "abs:\"Perception Encoder\" AND abs:\"video\"",
+   "result_count": 7,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "PLACE: Positional Latent Adaptation via Conditioned Embeddings for Binaural Audio Generation",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2610.00630v1"
+    },
+    {
+     "title": "Pushing the Frontier of Audiovisual Perception with Large-Scale Multimodal Correspondence Learning",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2512.19687v1"
+    },
+    {
+     "title": "MERVIN: A Unified Framework for Multimodal Event Retrieval in Vietnamese News Videos",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2605.16120v1"
+    },
+    {
+     "title": "Perception Encoder: The best visual embeddings are not at the output of the network",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2504.13181v2"
+    },
+    {
+     "title": "VL-JEPA: Joint Embedding Predictive Architecture for Vision-language",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2512.10942v2"
+    },
+    {
+     "title": "VAnim: Rendering-Aware Sparse State Modeling for Structure-Preserving Vector Animation",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2605.01517v1"
+    },
+    {
+     "title": "Lightweight Distillation of SAM 3 and DINOv3 for Edge-Deployable Individual-Level Livestock Monitoring and Longitudinal Visual Analytics",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2604.27128v2"
+    }
+   ]
+  },
+  {
+   "id": "q08",
+   "query": "abs:\"parameter-efficient\" AND abs:\"video\" AND abs:\"image models\"",
+   "result_count": 7,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "FE-Adapter: Adapting Image-based Emotion Classifiers to Videos",
+     "year": 2024,
+     "url": "http://arxiv.org/abs/2408.02421v1"
+    },
+    {
+     "title": "ZeroI2V: Zero-Cost Adaptation of Pre-trained Transformers from Image to Video",
+     "year": 2023,
+     "url": "http://arxiv.org/abs/2310.01324v2"
+    },
+    {
+     "title": "ST-Adapter: Parameter-Efficient Image-to-Video Transfer Learning",
+     "year": 2022,
+     "url": "http://arxiv.org/abs/2206.13559v3"
+    },
+    {
+     "title": "AM Flow: Adapters for Temporal Processing in Action Recognition",
+     "year": 2024,
+     "url": "http://arxiv.org/abs/2411.02065v1"
+    },
+    {
+     "title": "Recurrent Video Masked Autoencoders",
+     "year": 2025,
+     "url": "http://arxiv.org/abs/2512.13684v2"
+    },
+    {
+     "title": "TRUST: Efficient Abdominal Trauma Recognition via Image-to-Ultrasound-Video Transfer Learning",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2606.27777v1"
+    },
+    {
+     "title": "$\\text{PKS}^4$:Parallel Kinematic Selective State Space Scanners for Efficient Video Understanding",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2604.26461v1"
+    }
+   ]
+  },
+  {
+   "id": "q09",
+   "query": "abs:\"video geolocalization\"",
+   "result_count": 3,
+   "status": "ok",
+   "top_results": [
+    {
+     "title": "CityGuessr: City-Level Video Geo-Localization on a Global Scale",
+     "year": 2024,
+     "url": "http://arxiv.org/abs/2411.06344v1"
+    },
+    {
+     "title": "VidTAG: Temporally Aligned Video to GPS Geolocalization with Denoising Sequence Prediction at a Global Scale",
+     "year": 2026,
+     "url": "http://arxiv.org/abs/2604.12159v1"
+    },
+    {
+     "title": "Where is this? Video geolocation based on neural network features",
+     "year": 2018,
+     "url": "http://arxiv.org/abs/1810.09068v2"
+    }
+   ]
+  },
+  {
+   "id": "q10",
+   "query": "abs:\"visual place recognition\" AND abs:\"foundation model\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q11",
+   "query": "abs:\"von Mises\" AND abs:\"deep\" AND abs:\"regression\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q12",
+   "query": "abs:\"circular regression\" AND abs:\"neural\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q13",
+   "query": "abs:\"ordinal regression\" AND abs:\"deep\" AND abs:\"bins\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q14",
+   "query": "abs:\"heteroscedastic\" AND abs:\"uncertainty\" AND abs:\"regression\" AND abs:\"deep\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q15",
+   "query": "abs:\"Procrustes\" AND abs:\"loss\" AND abs:\"trajectory\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q16",
+   "query": "abs:\"self-training\" AND abs:\"noisy student\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q17",
+   "query": "abs:\"test-time augmentation\" AND abs:\"video\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q18",
+   "query": "abs:\"long-tailed\" AND abs:\"logit adjustment\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q19",
+   "query": "abs:\"open-set\" AND abs:\"recognition\" AND abs:\"good closed-set classifier\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q20",
+   "query": "abs:\"frame sampling\" AND abs:\"video\" AND abs:\"resolution\" AND abs:\"fine-grained\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q21",
+   "query": "abs:\"video decoding\" AND abs:\"GPU\" AND abs:\"deep learning\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q22",
+   "query": "abs:\"camera pose regression\" AND abs:\"absolute\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q23",
+   "query": "abs:\"layer-wise learning rate decay\" AND abs:\"fine-tuning\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q24",
+   "query": "abs:\"linear probe\" AND abs:\"video\" AND abs:\"frozen\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q25",
+   "query": "abs:\"image geolocation\" AND abs:\"classification\" AND abs:\"cells\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q26",
+   "query": "abs:\"multi-task\" AND abs:\"uncertainty\" AND abs:\"weigh losses\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q27",
+   "query": "abs:\"temporal transformer\" AND abs:\"frozen\" AND abs:\"CLIP\" AND abs:\"video\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q28",
+   "query": "abs:\"route\" AND abs:\"localization\" AND abs:\"video\" AND abs:\"sequence\" AND abs:\"place recognition\"",
+   "result_count": 0,
+   "status": "rate_limited_HTTP_429",
+   "top_results": []
+  },
+  {
+   "id": "q29",
+   "query": "abs:\"knowledge distillation\" AND abs:\"video\" AND abs:\"unlabeled\"",
+   "result_count": 0,
+   "status": "error",
+   "top_results": []
+  },
+  {
+   "id": "q30",
+   "query": "abs:\"ego-motion\" AND abs:\"speed estimation\" AND abs:\"dashcam\"",
+   "result_count": 0,
+   "status": "not_run",
+   "top_results": []
+  }
+ ],
+ "web_searches": [
+  {
+   "query": "V-JEPA 2.1 arXiv video self-supervised dense features",
+   "date": "2026-11-30",
+   "outcome": "2603.14482 + vjepa2 README found"
+  },
+  {
+   "query": "video geolocalization benchmark arXiv 2024 2025 city-scale video localization",
+   "date": "2026-11-30",
+   "outcome": "CityGuessr 2411.06344, VidTAG 2604.12159"
+  },
+  {
+   "query": "torchcodec NVDEC decode throughput 1080p H.264 frames per second benchmark",
+   "date": "2026-11-30",
+   "outcome": "NVDEC application note perf table; no published torchcodec 1080p number"
+  },
+  {
+   "query": "NVIDIA A100 datasheet \"5 NVDEC\" \"4 NVJPG\" decoders",
+   "date": "2026-11-30",
+   "outcome": "NVIDIA dev blog: A100 has five NVDEC units"
+  },
+  {
+   "query": "timm vit_large_patch16_224 inference throughput img/s A100 benchmark csv",
+   "date": "2026-11-30",
+   "outcome": "no timm A100 CSV; Hiera paper A100 fp16 throughput table"
+  },
+  {
+   "query": "decord vs PyAV vs torchcodec decoding speed benchmark CPU frames per second",
+   "date": "2026-11-30",
+   "outcome": "no head-to-head 1080p table found; QuickVideo 2505.16175 notes (not cited)"
+  },
+  {
+   "query": "arXiv circular regression angle classification bins soft-argmax von Mises deep network comparison",
+   "date": "2026-11-30",
+   "outcome": "2603.25351 (five circular-aware methods), Prokudin 1805.03430"
+  },
+  {
+   "query": "arXiv frozen DINOv2 features sequence place recognition route localization along trajectory video",
+   "date": "2026-11-30",
+   "outcome": "SALAD 2311.15937; others not relevant enough / not verified"
+  }
+ ],
+ "verification": [
+  {
+   "arxiv_id": "1503.02531",
+   "title": "Distilling the Knowledge in a Neural Network",
+   "date": "2015/03/09",
+   "verified_via": "https://arxiv.org/abs/1503.02531",
+   "bibtex": "https://arxiv.org/bibtex/1503.02531"
+  },
+  {
+   "arxiv_id": "1602.05314",
+   "title": "PlaNet - Photo Geolocation with Convolutional Neural Networks",
+   "date": "2016/02/17",
+   "verified_via": "https://arxiv.org/abs/1602.05314",
+   "bibtex": "https://arxiv.org/bibtex/1602.05314"
+  },
+  {
+   "arxiv_id": "1608.00859",
+   "title": "Temporal Segment Networks: Towards Good Practices for Deep Action Recognition",
+   "date": "2016/08/02",
+   "verified_via": "https://arxiv.org/abs/1608.00859",
+   "bibtex": "https://arxiv.org/bibtex/1608.00859"
+  },
+  {
+   "arxiv_id": "1703.01780",
+   "title": "Mean teachers are better role models: Weight-averaged consistency targets improve semi-supervised deep learning results",
+   "date": "2017/03/06",
+   "verified_via": "https://arxiv.org/abs/1703.01780",
+   "bibtex": "https://arxiv.org/bibtex/1703.01780"
+  },
+  {
+   "arxiv_id": "1703.04977",
+   "title": "What Uncertainties Do We Need in Bayesian Deep Learning for Computer Vision?",
+   "date": "2017/03/15",
+   "verified_via": "https://arxiv.org/abs/1703.04977",
+   "bibtex": "https://arxiv.org/bibtex/1703.04977"
+  },
+  {
+   "arxiv_id": "1705.07115",
+   "title": "Multi-Task Learning Using Uncertainty to Weigh Losses for Scene Geometry and Semantics",
+   "date": "2017/05/19",
+   "verified_via": "https://arxiv.org/abs/1705.07115",
+   "bibtex": "https://arxiv.org/bibtex/1705.07115"
+  },
+  {
+   "arxiv_id": "1805.03430",
+   "title": "Deep Directional Statistics: Pose Estimation with Uncertainty Quantification",
+   "date": "2018/05/09",
+   "verified_via": "https://arxiv.org/abs/1805.03430",
+   "bibtex": "https://arxiv.org/bibtex/1805.03430"
+  },
+  {
+   "arxiv_id": "1806.02446",
+   "title": "Deep Ordinal Regression Network for Monocular Depth Estimation",
+   "date": "2018/06/06",
+   "verified_via": "https://arxiv.org/abs/1806.02446",
+   "bibtex": "https://arxiv.org/bibtex/1806.02446"
+  },
+  {
+   "arxiv_id": "1810.09068",
+   "title": "Where is this? Video geolocation based on neural network features",
+   "date": "2018/10/22",
+   "verified_via": "https://arxiv.org/abs/1810.09068",
+   "bibtex": "https://arxiv.org/bibtex/1810.09068"
+  },
+  {
+   "arxiv_id": "1812.07035",
+   "title": "On the Continuity of Rotation Representations in Neural Networks",
+   "date": "2018/12/17",
+   "verified_via": "https://arxiv.org/abs/1812.07035",
+   "bibtex": "https://arxiv.org/bibtex/1812.07035"
+  },
+  {
+   "arxiv_id": "1901.07884",
+   "title": "Rank consistent ordinal regression for neural networks with application to age estimation",
+   "date": "2019/01/20",
+   "verified_via": "https://arxiv.org/abs/1901.07884",
+   "bibtex": "https://arxiv.org/bibtex/1901.07884"
+  },
+  {
+   "arxiv_id": "1903.07504",
+   "title": "Understanding the Limitations of CNN-based Absolute Camera Pose Regression",
+   "date": "2019/03/18",
+   "verified_via": "https://arxiv.org/abs/1903.07504",
+   "bibtex": "https://arxiv.org/bibtex/1903.07504"
+  },
+  {
+   "arxiv_id": "1906.02629",
+   "title": "When Does Label Smoothing Help?",
+   "date": "2019/06/06",
+   "verified_via": "https://arxiv.org/abs/1906.02629",
+   "bibtex": "https://arxiv.org/bibtex/1906.02629"
+  },
+  {
+   "arxiv_id": "1911.04252",
+   "title": "Self-training with Noisy Student improves ImageNet classification",
+   "date": "2019/11/11",
+   "verified_via": "https://arxiv.org/abs/1911.04252",
+   "bibtex": "https://arxiv.org/bibtex/1911.04252"
+  },
+  {
+   "arxiv_id": "2004.06704",
+   "title": "FineGym: A Hierarchical Video Dataset for Fine-grained Action Understanding",
+   "date": "2020/04/14",
+   "verified_via": "https://arxiv.org/abs/2004.06704",
+   "bibtex": "https://arxiv.org/bibtex/2004.06704"
+  },
+  {
+   "arxiv_id": "2007.07314",
+   "title": "Long-tail learning via logit adjustment",
+   "date": "2020/07/14",
+   "verified_via": "https://arxiv.org/abs/2007.07314",
+   "bibtex": "https://arxiv.org/bibtex/2007.07314"
+  },
+  {
+   "arxiv_id": "2102.05095",
+   "title": "Is Space-Time Attention All You Need for Video Understanding?",
+   "date": "2021/02/09",
+   "verified_via": "https://arxiv.org/abs/2102.05095",
+   "bibtex": "https://arxiv.org/bibtex/2102.05095"
+  },
+  {
+   "arxiv_id": "2102.11603",
+   "title": "SeqNet: Learning Descriptors for Sequence-based Hierarchical Place Recognition",
+   "date": "2021/02/23",
+   "verified_via": "https://arxiv.org/abs/2102.11603",
+   "bibtex": "https://arxiv.org/bibtex/2102.11603"
+  },
+  {
+   "arxiv_id": "2103.15691",
+   "title": "ViViT: A Video Vision Transformer",
+   "date": "2021/03/29",
+   "verified_via": "https://arxiv.org/abs/2103.15691",
+   "bibtex": "https://arxiv.org/bibtex/2103.15691"
+  },
+  {
+   "arxiv_id": "2106.09685",
+   "title": "LoRA: Low-Rank Adaptation of Large Language Models",
+   "date": "2021/06/17",
+   "verified_via": "https://arxiv.org/abs/2106.09685",
+   "bibtex": "https://arxiv.org/bibtex/2106.09685"
+  },
+  {
+   "arxiv_id": "2110.06207",
+   "title": "Open-Set Recognition: a Good Closed-Set Classifier is All You Need?",
+   "date": "2021/10/12",
+   "verified_via": "https://arxiv.org/abs/2110.06207",
+   "bibtex": "https://arxiv.org/bibtex/2110.06207"
+  },
+  {
+   "arxiv_id": "2203.05482",
+   "title": "Model soups: averaging weights of multiple fine-tuned models improves accuracy without increasing inference time",
+   "date": "2022/03/10",
+   "verified_via": "https://arxiv.org/abs/2203.05482",
+   "bibtex": "https://arxiv.org/bibtex/2203.05482"
+  },
+  {
+   "arxiv_id": "2203.12602",
+   "title": "VideoMAE: Masked Autoencoders are Data-Efficient Learners for Self-Supervised Video Pre-Training",
+   "date": "2022/03/23",
+   "verified_via": "https://arxiv.org/abs/2203.12602",
+   "bibtex": "https://arxiv.org/bibtex/2203.12602"
+  },
+  {
+   "arxiv_id": "2206.13559",
+   "title": "ST-Adapter: Parameter-Efficient Image-to-Video Transfer Learning",
+   "date": "2022/06/27",
+   "verified_via": "https://arxiv.org/abs/2206.13559",
+   "bibtex": "https://arxiv.org/bibtex/2206.13559"
+  },
+  {
+   "arxiv_id": "2208.03550",
+   "title": "Frozen CLIP Models are Efficient Video Learners",
+   "date": "2022/08/06",
+   "verified_via": "https://arxiv.org/abs/2208.03550",
+   "bibtex": "https://arxiv.org/bibtex/2208.03550"
+  },
+  {
+   "arxiv_id": "2210.09461",
+   "title": "Token Merging: Your ViT But Faster",
+   "date": "2022/10/17",
+   "verified_via": "https://arxiv.org/abs/2210.09461",
+   "bibtex": "https://arxiv.org/bibtex/2210.09461"
+  },
+  {
+   "arxiv_id": "2302.03024",
+   "title": "AIM: Adapting Image Models for Efficient Video Action Recognition",
+   "date": "2023/02/06",
+   "verified_via": "https://arxiv.org/abs/2302.03024",
+   "bibtex": "https://arxiv.org/bibtex/2302.03024"
+  },
+  {
+   "arxiv_id": "2303.16727",
+   "title": "VideoMAE V2: Scaling Video Masked Autoencoders with Dual Masking",
+   "date": "2023/03/29",
+   "verified_via": "https://arxiv.org/abs/2303.16727",
+   "bibtex": "https://arxiv.org/bibtex/2303.16727"
+  },
+  {
+   "arxiv_id": "2304.07193",
+   "title": "DINOv2: Learning Robust Visual Features without Supervision",
+   "date": "2023/04/14",
+   "verified_via": "https://arxiv.org/abs/2304.07193",
+   "bibtex": "https://arxiv.org/bibtex/2304.07193"
+  },
+  {
+   "arxiv_id": "2306.00989",
+   "title": "Hiera: A Hierarchical Vision Transformer without the Bells-and-Whistles",
+   "date": "2023/06/01",
+   "verified_via": "https://arxiv.org/abs/2306.00989",
+   "bibtex": "https://arxiv.org/bibtex/2306.00989"
+  },
+  {
+   "arxiv_id": "2308.00688",
+   "title": "AnyLoc: Towards Universal Visual Place Recognition",
+   "date": "2023/08/01",
+   "verified_via": "https://arxiv.org/abs/2308.00688",
+   "bibtex": "https://arxiv.org/bibtex/2308.00688"
+  },
+  {
+   "arxiv_id": "2309.16020",
+   "title": "GeoCLIP: Clip-Inspired Alignment between Locations and Images for Effective Worldwide Geo-localization",
+   "date": "2023/09/27",
+   "verified_via": "https://arxiv.org/abs/2309.16020",
+   "bibtex": "https://arxiv.org/bibtex/2309.16020"
+  },
+  {
+   "arxiv_id": "2311.15937",
+   "title": "Optimal Transport Aggregation for Visual Place Recognition",
+   "date": "2023/11/27",
+   "verified_via": "https://arxiv.org/abs/2311.15937",
+   "bibtex": "https://arxiv.org/bibtex/2311.15937"
+  },
+  {
+   "arxiv_id": "2402.13217",
+   "title": "VideoPrism: A Foundational Visual Encoder for Video Understanding",
+   "date": "2024/02/20",
+   "verified_via": "https://arxiv.org/abs/2402.13217",
+   "bibtex": "https://arxiv.org/bibtex/2402.13217"
+  },
+  {
+   "arxiv_id": "2403.03950",
+   "title": "Stop Regressing: Training Value Functions via Classification for Scalable Deep RL",
+   "date": "2024/03/06",
+   "verified_via": "https://arxiv.org/abs/2403.03950",
+   "bibtex": "https://arxiv.org/bibtex/2403.03950"
+  },
+  {
+   "arxiv_id": "2403.15377",
+   "title": "InternVideo2: Scaling Foundation Models for Multimodal Video Understanding",
+   "date": "2024/03/22",
+   "verified_via": "https://arxiv.org/abs/2403.15377",
+   "bibtex": "https://arxiv.org/bibtex/2403.15377"
+  },
+  {
+   "arxiv_id": "2404.08471",
+   "title": "Revisiting Feature Prediction for Learning Visual Representations from Video",
+   "date": "2024/02/15",
+   "verified_via": "https://arxiv.org/abs/2404.08471",
+   "bibtex": "https://arxiv.org/bibtex/2404.08471"
+  },
+  {
+   "arxiv_id": "2408.11318",
+   "title": "TWLV-I: Analysis and Insights from Holistic Evaluation on Video Foundation Models",
+   "date": "2024/08/21",
+   "verified_via": "https://arxiv.org/abs/2408.11318",
+   "bibtex": "https://arxiv.org/bibtex/2408.11318"
+  },
+  {
+   "arxiv_id": "2411.06344",
+   "title": "CityGuessr: City-Level Video Geo-Localization on a Global Scale",
+   "date": "2024/11/10",
+   "verified_via": "https://arxiv.org/abs/2411.06344",
+   "bibtex": "https://arxiv.org/bibtex/2411.06344"
+  },
+  {
+   "arxiv_id": "2501.12386",
+   "title": "InternVideo2.5: Empowering Video MLLMs with Long and Rich Context Modeling",
+   "date": "2025/01/21",
+   "verified_via": "https://arxiv.org/abs/2501.12386",
+   "bibtex": "https://arxiv.org/bibtex/2501.12386"
+  },
+  {
+   "arxiv_id": "2502.14786",
+   "title": "SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features",
+   "date": "2025/02/20",
+   "verified_via": "https://arxiv.org/abs/2502.14786",
+   "bibtex": "https://arxiv.org/bibtex/2502.14786"
+  },
+  {
+   "arxiv_id": "2504.13181",
+   "title": "Perception Encoder: The best visual embeddings are not at the output of the network",
+   "date": "2025/04/17",
+   "verified_via": "https://arxiv.org/abs/2504.13181",
+   "bibtex": "https://arxiv.org/bibtex/2504.13181"
+  },
+  {
+   "arxiv_id": "2506.09985",
+   "title": "V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning",
+   "date": "2025/06/11",
+   "verified_via": "https://arxiv.org/abs/2506.09985",
+   "bibtex": "https://arxiv.org/bibtex/2506.09985"
+  },
+  {
+   "arxiv_id": "2508.10104",
+   "title": "DINOv3",
+   "date": "2025/08/13",
+   "verified_via": "https://arxiv.org/abs/2508.10104",
+   "bibtex": "https://arxiv.org/bibtex/2508.10104"
+  },
+  {
+   "arxiv_id": "2603.14482",
+   "title": "V-JEPA 2.1: Unlocking Dense Features in Video Self-Supervised Learning",
+   "date": "2026/03/15",
+   "verified_via": "https://arxiv.org/abs/2603.14482",
+   "bibtex": "https://arxiv.org/bibtex/2603.14482"
+  },
+  {
+   "arxiv_id": "2603.25351",
+   "title": "Image Rotation Angle Estimation: Five Circular-Aware Methods Across Sixteen Architectures",
+   "date": "2026/03/26",
+   "verified_via": "https://arxiv.org/abs/2603.25351",
+   "bibtex": "https://arxiv.org/bibtex/2603.25351"
+  },
+  {
+   "arxiv_id": "2604.12159",
+   "title": "VidTAG: Temporally Aligned Video to GPS Geolocalization with Denoising Sequence Prediction at a Global Scale",
+   "date": "2026/04/14",
+   "verified_via": "https://arxiv.org/abs/2604.12159",
+   "bibtex": "https://arxiv.org/bibtex/2604.12159"
+  },
+  {
+   "non_arxiv": "Prokudin et al., Deep Directional Statistics, ECCV 2018",
+   "verified_via": "https://openaccess.thecvf.com/content_ECCV_2018/papers/Sergey_Prokudin_Deep_Directional_Statistics_ECCV_2018_paper.pdf (HTTP 200)"
+  },
+  {
+   "gray_literature": "NVIDIA NVDEC Application Note (Video Codec SDK 13.0/13.1) - decode fps table, GA100 = Turing NVDEC scaled by clock",
+   "verified_via": "https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvdec-application-note/index.html"
+  },
+  {
+   "gray_literature": "NVIDIA developer blog: A100 has five NVDEC units",
+   "verified_via": "https://developer.nvidia.com/blog/improving-computer-vision-with-nvidia-a100-gpus/"
+  },
+  {
+   "gray_literature": "V-JEPA 2/2.1 checkpoint table and probe results",
+   "verified_via": "https://raw.githubusercontent.com/facebookresearch/vjepa2/main/README.md"
+  },
+  {
+   "gray_literature": "HF model licences (api/models/<id> cardData.license)",
+   "models": {
+    "facebook/vjepa2-vitl-fpc64-256": "mit",
+    "facebook/vjepa2-vitg-fpc64-384": "apache-2.0",
+    "facebook/dinov3-vitl16-pretrain-lvd1689m": "other (DINOv3 License), gated manual",
+    "google/siglip2-so400m-patch16-384": "apache-2.0",
+    "facebook/PE-Core-L14-336": "apache-2.0",
+    "OpenGVLab/VideoMAEv2-giant": "cc-by-nc-4.0",
+    "OpenGVLab/InternVideo2-Stage2_1B-224p-f4": "apache-2.0 (gated auto)",
+    "google/videoprism-base-f16r288": "apache-2.0",
+    "facebook/dinov2-large": "apache-2.0",
+    "MCG-NJU/videomae-large": "cc-by-nc-4.0"
+   }
+  }
+ ],
+ "full_text_reads": [
+  {
+   "id": "2506.09985",
+   "scope": "sections (HTML chars 0-100k: Sec 1-5, Table 4; Sec 6+ not read)"
+  },
+  {
+   "id": "2603.14482",
+   "scope": "sections (HTML chars 0-100k)"
+  },
+  {
+   "id": "2508.10104",
+   "scope": "sections (HTML chars 0-200k: Sec 1-6.x incl. Tab 3,4,6,9,14; conclusion not read)"
+  },
+  {
+   "id": "2411.06344",
+   "scope": "full_text (HTML)"
+  },
+  {
+   "id": "2604.12159",
+   "scope": "sections (HTML chars 0-100k; Appendix L not read)"
+  },
+  {
+   "id": "2403.03950",
+   "scope": "sections (HTML chars 0-100k)"
+  },
+  {
+   "id": "1903.07504",
+   "scope": "full_text (HTML)"
+  },
+  {
+   "id": "2110.06207",
+   "scope": "sections (HTML chars 0-100k)"
+  },
+  {
+   "id": "2302.03024",
+   "scope": "full_text (HTML)"
+  },
+  {
+   "id": "2203.12602",
+   "scope": "full_text (HTML)"
+  },
+  {
+   "id": "2408.11318",
+   "scope": "full_text (HTML)"
+  },
+  {
+   "id": "2007.07314",
+   "scope": "sections (HTML chars 0-100k)"
+  },
+  {
+   "id": "2504.13181",
+   "scope": "sections (HTML chars 0-100k)"
+  },
+  {
+   "id": "2306.00989",
+   "scope": "sections (throughput tables only)"
+  },
+  {
+   "id": "2603.25351",
+   "scope": "abstract_only"
+  },
+  {
+   "id": "others",
+   "scope": "abstract_only"
+  }
+ ],
+ "dropped": [
+  {
+   "candidate": "arXiv 2002.10715 (guessed id)",
+   "reason": "id resolves to an unrelated mathematics paper; dropped"
+  },
+  {
+   "candidate": "LoWi 2026 workshop paper on video VPR",
+   "reason": "only seen as a search snippet; not opened/verified"
+  },
+  {
+   "candidate": "QuickVideo 2505.16175, python-decoders-benchmarks repo",
+   "reason": "not opened (repo cert expired); no numbers cited"
+  },
+  {
+   "candidate": "Biternion nets, DEX age, MDN (Bishop 1994), Umeyama 1991",
+   "reason": "no arXiv/venue page opened in this session; mentioned only as background without citation"
+  }
+ ]
+}
