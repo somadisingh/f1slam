@@ -10,4 +10,6 @@
 set -euo pipefail
 R=/scratch/ss20288/f1
 cd $R
+n=$(ls work/frame_index/shard_*.npz 2>/dev/null | wc -l)
+if [ "$n" -ne 4 ]; then echo "ERROR: $n of 4 shards present"; exit 1; fi
 env/bin/python -u -I src/overlap_match.py $R/work/frame_index $R/splits/train_groups.csv $R/splits/folds.csv $R/work/overlap
