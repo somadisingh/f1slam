@@ -69,8 +69,21 @@ def verify(a, b, o):
     return n, mad, dc
 
 
+def quick(a, b, o, m=5, thr=12.0):
+    """cheap pre-check on m evenly spaced aligned frames; same footage has mad ~ compression noise"""
+    t0, t1 = max(0, -o), min(lens[a], lens[b] - o)
+    if t1 - t0 < MIN_OVL:
+        return False
+    t = np.linspace(t0, t1 - 1, m).astype(int)
+    return np.abs(th[off[a] + t].astype(np.float32) - th[off[b] + t + o].astype(np.float32)).mean() < thr
+
+
 rows = []
-for a, b, o in cands:
+for i, (a, b, o) in enumerate(cands):
+    if i % 500000 == 0:
+        print(f"  verify {i}/{len(cands)}  kept {len(rows)}", flush=True)
+    if not quick(a, b, o):
+        continue
     n, mad, dc = verify(a, b, o)
     rows.append((a, b, o, n, mad, dc))
 r = pd.DataFrame(rows, columns=["a", "b", "offset", "n_overlap", "mad", "dcorr"]).dropna(subset=["mad"])

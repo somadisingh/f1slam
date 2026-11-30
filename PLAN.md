@@ -84,9 +84,10 @@ SEA-RAFT, V-JEPA 2); DINOv3 / SuperPoint custom; MASt3R, VGGT, π3, CUT3R non-co
 | Metric (6-point default) | done | `src/metric.py` |
 | Folds: 1,908 laps, 5 group folds + frozen 15 % holdout (`fold = -1`, used once, for final selection) | done | `splits/folds.csv` |
 | Video facts, contact sheets | done | `inspect/` on HPC |
-| P0.1 decode + embedding throughput on one A100 (NVDEC vs PyAV; 5/10/25 fps; 224–518 px) | todo | `docs/throughput.md` |
-| P0.3 exact-frame overlap probe: frame hashes test vs train and test vs test (X1) | todo | `inspect/overlap.csv` |
-| P0.4 submission writer + validator (23 ids, NFC São Paulo, no NaN, 10,440 rows) | todo | `src/submission.py` |
+| P0.1 decode + embedding throughput on one A100: PyAV 318 fps/thread, 1,182 fps with libav threads (1080p); DINOv2-B 1,154 img/s and ViT-L 391 img/s on the 644×168 scenery band → embeddings at 5 fps cost < 1 GPU-h; decode dominates | done | `docs/throughput.md` |
+| Per-frame index of all 11,174,842 frames (64-bit scenery dHash + 16×8 thumbnail), reusable for retrieval prefiltering and near-duplicate checks | done | `/scratch/ss20288/f1/work/frame_index/shard_{0..3}.npz` |
+| P0.3 exact-frame overlap probe (X1): test vs train and test vs test, verified on aligned thumbnails, calibrated on train pairs with known answers | running (job 48863) | `/scratch/ss20288/f1/work/overlap/overlap_pairs.csv` |
+| P0.4 submission writer + validator (23 ids, NFC São Paulo, Saudi rejected, row order, NaN) | done | `src/submission.py` |
 
 **Interface contract (what each track hands to fusion).** For every model, three files in
 `preds/<model>/` — `oof.parquet` (train clips, out-of-fold), `holdout.parquet`, `test.parquet` — plus
