@@ -1,0 +1,440 @@
+{
+ "stream": "E",
+ "date": "2026-11-30",
+ "arxiv_api_paper_search_py": {
+  "tool": "paper_search.py --sources arxiv --date-start 2012-01 --max-results 15",
+  "status": "FAILED: every request returned HTTP 429 (export.arxiv.org rate limit, shared with parallel streams); 2 queries attempted with 60 s backoff, loop stopped; not bypassed",
+  "queries_attempted": [
+   "abs:\"cross-validation\" AND abs:\"temporal dependence\"",
+   "abs:\"blocked cross-validation\" AND abs:\"time series\""
+  ]
+ },
+ "arxiv_web_search": {
+  "tool": "E_scripts/arxiv_web_search.py (arxiv.org/search/advanced, abstract field, AND terms, top-50, 2012+ filter local, 4 s between calls)",
+  "note": "result lists are date-ordered not relevance-ordered; counts = total hits reported by arXiv",
+  "queries": [
+   {
+    "n": 1,
+    "datetime": "2026-11-30 14:34",
+    "query": "cross-validation && temporal dependence",
+    "total_hits": 276,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 2,
+    "datetime": "2026-11-30 14:34",
+    "query": "blocked cross-validation && time series",
+    "total_hits": 14,
+    "kept_2012plus_top50": 14
+   },
+   {
+    "n": 3,
+    "datetime": "2026-11-30 14:34",
+    "query": "adversarial validation",
+    "total_hits": 4072,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 4,
+    "datetime": "2026-11-30 14:34",
+    "query": "data leakage && reproducibility",
+    "total_hits": 209,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 5,
+    "datetime": "2026-11-30 14:34",
+    "query": "near-duplicate && test set && training set",
+    "total_hits": 27,
+    "kept_2012plus_top50": 27
+   },
+   {
+    "n": 6,
+    "datetime": "2026-11-30 14:34",
+    "query": "copy detection && self-supervised",
+    "total_hits": 23,
+    "kept_2012plus_top50": 23
+   },
+   {
+    "n": 7,
+    "datetime": "2026-11-30 14:34",
+    "query": "video copy detection && temporal alignment",
+    "total_hits": 3,
+    "kept_2012plus_top50": 3
+   },
+   {
+    "n": 8,
+    "datetime": "2026-11-30 14:34",
+    "query": "perceptual hashing",
+    "total_hits": 71,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 9,
+    "datetime": "2026-11-30 14:35",
+    "query": "pseudo-labeling && confirmation bias",
+    "total_hits": 104,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 10,
+    "datetime": "2026-11-30 14:35",
+    "query": "test-time adaptation && entropy",
+    "total_hits": 369,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 11,
+    "datetime": "2026-11-30 14:35",
+    "query": "label propagation && semi-supervised",
+    "total_hits": 318,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 12,
+    "datetime": "2026-11-30 14:35",
+    "query": "open-set recognition && closed-set",
+    "total_hits": 306,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 13,
+    "datetime": "2026-11-30 14:35",
+    "query": "generalized zero-shot && calibration",
+    "total_hits": 391,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 14,
+    "datetime": "2026-11-30 14:35",
+    "query": "landmark recognition && Kaggle",
+    "total_hits": 6,
+    "kept_2012plus_top50": 6
+   },
+   {
+    "n": 15,
+    "datetime": "2026-11-30 14:35",
+    "query": "image matching challenge",
+    "total_hits": 3607,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 16,
+    "datetime": "2026-11-30 14:35",
+    "query": "smartphone && decimeter",
+    "total_hits": 6,
+    "kept_2012plus_top50": 6
+   },
+   {
+    "n": 17,
+    "datetime": "2026-11-30 14:35",
+    "query": "Formula 1 && video",
+    "total_hits": 14,
+    "kept_2012plus_top50": 13
+   },
+   {
+    "n": 18,
+    "datetime": "2026-11-30 14:36",
+    "query": "racing && onboard camera",
+    "total_hits": 11,
+    "kept_2012plus_top50": 11
+   },
+   {
+    "n": 19,
+    "datetime": "2026-11-30 14:36",
+    "query": "autonomous racing && localization",
+    "total_hits": 65,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 20,
+    "datetime": "2026-11-30 14:36",
+    "query": "query expansion && diffusion && retrieval",
+    "total_hits": 3,
+    "kept_2012plus_top50": 3
+   },
+   {
+    "n": 21,
+    "datetime": "2026-11-30 14:36",
+    "query": "map matching && hidden Markov",
+    "total_hits": 17,
+    "kept_2012plus_top50": 17
+   },
+   {
+    "n": 22,
+    "datetime": "2026-11-30 14:36",
+    "query": "visual odometry && map && localization && probabilistic",
+    "total_hits": 6,
+    "kept_2012plus_top50": 6
+   },
+   {
+    "n": 23,
+    "datetime": "2026-11-30 14:36",
+    "query": "sequence && place recognition && route",
+    "total_hits": 10,
+    "kept_2012plus_top50": 10
+   },
+   {
+    "n": 24,
+    "datetime": "2026-11-30 14:36",
+    "query": "evaluating point forecasts",
+    "total_hits": 684,
+    "kept_2012plus_top50": 50
+   },
+   {
+    "n": 25,
+    "datetime": "2026-11-30 14:36",
+    "query": "image geolocalization && geocell",
+    "total_hits": 1,
+    "kept_2012plus_top50": 1
+   },
+   {
+    "n": 26,
+    "datetime": "2026-11-30 14:36",
+    "query": "spatial cross-validation && autocorrelation",
+    "total_hits": 31,
+    "kept_2012plus_top50": 30
+   },
+   {
+    "n": 27,
+    "datetime": "2026-11-30 14:36",
+    "query": "Kaggle && competition && solution && pseudo-labels",
+    "total_hits": 0,
+    "kept_2012plus_top50": 0
+   },
+   {
+    "n": 28,
+    "datetime": "2026-11-30 14:37",
+    "query": "video && temporal alignment && cycle-consistency",
+    "total_hits": 18,
+    "kept_2012plus_top50": 18
+   },
+   {
+    "n": 29,
+    "datetime": "2026-11-30 14:37",
+    "query": "trajectory evaluation && visual odometry && alignment && tutorial",
+    "total_hits": 0,
+    "kept_2012plus_top50": 0
+   },
+   {
+    "n": 30,
+    "datetime": "2026-11-30 14:37",
+    "query": "Procrustes && similarity transformation && least-squares",
+    "total_hits": 0,
+    "kept_2012plus_top50": 0
+   },
+   {
+    "n": 31,
+    "datetime": "2026-11-30 14:37",
+    "query": "GNSS && Kaggle",
+    "total_hits": 0,
+    "kept_2012plus_top50": 0
+   },
+   {
+    "n": 32,
+    "datetime": "2026-11-30 14:37",
+    "query": "racing line && video",
+    "total_hits": 2,
+    "kept_2012plus_top50": 2
+   },
+   {
+    "n": 33,
+    "datetime": "2026-11-30 14:37",
+    "query": "circular regression && angle && deep",
+    "total_hits": 1,
+    "kept_2012plus_top50": 1
+   },
+   {
+    "n": 34,
+    "datetime": "2026-11-30 14:37",
+    "query": "pseudo-label && video && geolocalization",
+    "total_hits": 0,
+    "kept_2012plus_top50": 0
+   },
+   {
+    "n": 35,
+    "datetime": "2026-11-30 14:37",
+    "query": "transductive && retrieval && test set && re-ranking",
+    "total_hits": 0,
+    "kept_2012plus_top50": 0
+   },
+   {
+    "n": 36,
+    "datetime": "2026-11-30 14:38",
+    "query": "leave-one-group-out && cross-validation",
+    "total_hits": 75,
+    "kept_2012plus_top50": 50
+   }
+  ]
+ },
+ "web_search": [
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Google Smartphone Decimeter Challenge 2022 1st place solution Kaggle",
+   "outcome": "10 results; led to Suzuki 2023 Sensors paper (verified via MDPI page + Crossref)"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Image Matching Challenge 2024 1st place solution Kaggle writeup",
+   "outcome": "10 results; IMC 2024 review arXiv 2407.03172 (verified); no 1st-place writeup found"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Google Landmark Recognition 2020 1st place solution arXiv",
+   "outcome": "10 results; arXiv 2010.01650, 2009.05132 (verified)"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "comma.ai speed challenge github predict speed from dashcam video",
+   "outcome": "20 results; official repo verified"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Google Smartphone Decimeter Challenge 2021 winning solution snap to ground truth train routes same road kaggle",
+   "outcome": "10 results; 18th-place slides (verified); 2021 winner sources inconsistent -> not cited"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Image Matching Challenge 2022 1st place solution ensemble LoFTR SuperGlue DKM kaggle",
+   "outcome": "10 results; Mishkin IMC2022 recap (verified)"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Meta AI Video Similarity Challenge 2023 winning solution descriptor track matching track arXiv",
+   "outcome": "10 results; 2305.15679, 2304.11964, DrivenData page (verified); 2305.12361 descriptor-track claim not checked -> excluded"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Formula 1 onboard video dataset track localization deep learning",
+   "outcome": "10 results; VROOM 2508.17172, 2603.07126 verified; CS231N report, personal projects, FormulaTracker excluded (non-archival / unverified)"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "VROOM Visual Reconstruction over Onboard Multiview Formula 1 Monaco arXiv",
+   "outcome": "10 results; arXiv 2508.17172"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "\"Do we train on test data? Purging CIFAR of near-duplicates\" arXiv",
+   "outcome": "10 results; arXiv 1902.00423"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Roberts 2017 Ecography cross-validation strategies ...",
+   "outcome": "10 results; verified via Wright State portal + Dryad abstract + Crossref"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Newson Krumm 2009 Hidden Markov map matching through noise and sparseness",
+   "outcome": "10 results; verified via Microsoft Research page + Crossref"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Brubaker Geiger Urtasun Lost! Leveraging the crowd ...",
+   "outcome": "10 results; verified via author project page + Crossref (CVF page 403)"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Zhang Scaramuzza A Tutorial on Quantitative Trajectory Evaluation ...",
+   "outcome": "10 results; verified via uzh-rpg repo README + Crossref (EPFL/ZORA pages blocked)"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Umeyama 1991 Least-squares estimation of transformation parameters ...",
+   "outcome": "10 results; verified via Crossref record (IEEE/scilit pages blocked)"
+  },
+  {
+   "date": "2026-11-30",
+   "engine": "WebSearch",
+   "query": "Kaggle Google Smartphone Decimeter Challenge 2021 1st place solution writeup map matching",
+   "outcome": "10 results; conflicting winner attributions -> nothing cited for GSDC 2021 winner"
+  }
+ ],
+ "verification": {
+  "arxiv": [
+   "2010.01650",
+   "2009.05132",
+   "2004.01804",
+   "2110.03786",
+   "2003.11211",
+   "1906.04087",
+   "2202.10261",
+   "2106.09672",
+   "2306.09489",
+   "2305.15679",
+   "2304.11964",
+   "2108.01817",
+   "2211.13090",
+   "1902.00423",
+   "2207.07048",
+   "2611.18598",
+   "2004.03045",
+   "1810.11953",
+   "1905.11744",
+   "1908.02983",
+   "1911.04252",
+   "2006.10726",
+   "1904.04717",
+   "1611.05113",
+   "1711.02512",
+   "1701.08398",
+   "2110.06207",
+   "1511.06233",
+   "1610.02136",
+   "1605.04253",
+   "0912.0902",
+   "1706.04599",
+   "2307.05845",
+   "2508.17172",
+   "2603.07126",
+   "1904.07846",
+   "2407.03172",
+   "1212.0402",
+   "2304.02009",
+   "2103.01994",
+   "2107.07707",
+   "2011.08518",
+   "2006.14480",
+   "2310.01387"
+  ],
+  "method_arxiv": "curl arxiv.org/bibtex/<id> + arxiv.org/abs/<id> (title, comments, abstract saved in E_scripts/bib/*.abs.txt)",
+  "doi_crossref": [
+   "10.1109/34.88573",
+   "10.1111/ecog.02881",
+   "10.3390/s23031205",
+   "10.1145/1653771.1653818",
+   "10.1109/IROS.2018.8593941",
+   "10.1109/CVPR.2013.393"
+  ],
+  "gray_pages_opened": [
+   "https://github.com/commaai/speedchallenge",
+   "https://ducha-aiki.github.io/wide-baseline-stereo-blog/posts/2022-07-05-imc2022-recap.html",
+   "https://www.drivendata.org/competitions/group/meta-video-similarity/",
+   "https://speakerdeck.com/kuto5046/18th-place-solution-in-gsdc",
+   "https://www.crcv.ucf.edu/data/UCF101.php",
+   "https://github.com/psinger/kaggle-landmark-recognition-2020-1st-place",
+   "https://github.com/uzh-rpg/rpg_trajectory_evaluation"
+  ]
+ },
+ "excluded": [
+  "Kaggle discussion write-ups (JS-rendered, could not be opened) -> rank claims for GSDC 2021 / IMC 2022-2025 1st place not cited beyond verified sources",
+  "arXiv 2305.12361 (VSC descriptor track; winner claim inconsistent with other sources, not opened)",
+  "Stanford CS231N F1 Gaussian-splatting report, FormulaTracker repo, personal F1 yaw-rate project (non-archival, not opened)",
+  "GPS World interviews (winner attribution inconsistent across sources)"
+ ]
+}

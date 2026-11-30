@@ -1,0 +1,386 @@
+{
+ "stream": "C: trajectory-to-map registration and geometry/appearance fusion",
+ "date": "2026-11-30",
+ "protocol": "CONTEXT.md (literature-survey + three-way-scan + critical-thinking); every included reference opened on an official/venue/indexing page",
+ "arxiv_api_queries": [
+  {
+   "id": "q1",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:26:31Z",
+   "query": "abs:\"map matching\" AND abs:\"hidden Markov\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q1.json"
+  },
+  {
+   "id": "q2",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:28:44Z",
+   "query": "abs:\"visual odometry\" AND abs:\"map\" AND abs:\"global localization\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q2.json"
+  },
+  {
+   "id": "q3",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:30:57Z",
+   "query": "abs:\"OpenStreetMap\" AND abs:\"localization\" AND abs:\"odometry\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q3.json"
+  },
+  {
+   "id": "q4",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:33:10Z",
+   "query": "abs:\"curve matching\" AND abs:\"partial\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q4.json"
+  },
+  {
+   "id": "q5",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:35:23Z",
+   "query": "abs:\"dynamic time warping\" AND abs:\"subsequence\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q5.json"
+  },
+  {
+   "id": "q6",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:37:36Z",
+   "query": "abs:\"autonomous racing\" AND abs:\"localization\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q6.json"
+  },
+  {
+   "id": "q7",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:38:31Z",
+   "query": "abs:\"Frechet distance\" AND abs:\"partial\"",
+   "n_results": 2,
+   "note": "succeeded on retry",
+   "raw": "C_scripts/search/q7.json",
+   "screening": "screened: 1303.0821 Simple Curve Embedding; 1307.6628 Applied Similarity Problems Using Frechet Distance (secondary source for Buchin et al. 2009) - not included"
+  },
+  {
+   "id": "q8",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:38:46Z",
+   "query": "abs:\"turning function\" AND abs:\"shape\"",
+   "n_results": 1,
+   "note": "succeeded on retry",
+   "raw": "C_scripts/search/q8.json",
+   "screening": "screened: 2101.04339 LSH for similar polygon retrieval (turning-function hashing) - not included (24 maps need no index)"
+  },
+  {
+   "id": "q9",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:40:32Z",
+   "query": "abs:\"open-set\" AND abs:\"zero-shot\" AND abs:\"place recognition\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q9.json"
+  },
+  {
+   "id": "q10",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:42:45Z",
+   "query": "abs:\"circular\" AND abs:\"Bayes\" AND abs:\"estimator\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q10.json"
+  },
+  {
+   "id": "q11",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:44:31Z",
+   "query": "abs:\"Monte Carlo localization\" AND abs:\"road network\"",
+   "n_results": 0,
+   "note": "HTTP 429 rate limit on all 3 attempts (30 s back-off); logged as 0",
+   "raw": "C_scripts/search/q11.json"
+  },
+  {
+   "id": "q12",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:44:46Z",
+   "query": "abs:\"factor graph\" AND abs:\"map matching\"",
+   "n_results": 4,
+   "note": "succeeded on retry",
+   "raw": "C_scripts/search/q12.json",
+   "screening": "screened: 2610.38047 Forward-Backward Map Matching for Airborne Magnetic Anomaly Navigation (1-D profile-to-map analogue) - noted, not included; 3 LiDAR SLAM papers irrelevant"
+  },
+  {
+   "id": "q13",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:45:02Z",
+   "query": "abs:\"OrienterNet\"",
+   "n_results": 3,
+   "note": "succeeded on retry",
+   "raw": "C_scripts/search/q13.json",
+   "screening": "screened: 2304.02009 OrienterNet (included); 2407.08561 MapLocNet; 2509.14565 DiffVL - single-image map localisation, not included"
+  },
+  {
+   "id": "q14",
+   "channel": "arxiv_api via paper_search.py --sources arxiv --date-start 2005-01 --max-results 20",
+   "date_utc": "2026-11-30T19:45:17Z",
+   "query": "abs:\"curvature\" AND abs:\"trajectory\" AND abs:\"localization\" AND abs:\"map\"",
+   "n_results": 20,
+   "note": "succeeded on retry",
+   "raw": "C_scripts/search/q14.json",
+   "screening": "screened 20: 2609.14936 Comparing Trajectories from Positions Alone: Curvature-Based Time Alignment (relevant metric idea, not verified further); rest off-topic"
+  }
+ ],
+ "arxiv_web_queries": [
+  {
+   "query": "arxiv.org/search abstract: odometry road map global localization shape",
+   "n_results": 0,
+   "channel": "arxiv web search (WebFetch)",
+   "date_utc": "2026-11-30"
+  },
+  {
+   "query": "arxiv.org/search abstract: OpenStreetMap odometry localization",
+   "n_results": 2,
+   "screening": "2509.11742, 2409.18434 - LiDAR/radar, not included",
+   "channel": "arxiv web search (WebFetch)",
+   "date_utc": "2026-11-30"
+  },
+  {
+   "query": "arxiv.org/search abstract: autonomous racing localization",
+   "n_results": 65,
+   "screening": "42 screened; included 2401.07658 (SynPF), 2403.11784 (ForzaETH) via targeted search; others planning/control or GNSS/LiDAR",
+   "channel": "arxiv web search (WebFetch)",
+   "date_utc": "2026-11-30"
+  },
+  {
+   "query": "arxiv.org/search abstract: \"map matching\" odometry",
+   "n_results": 6,
+   "screening": "none localise from odometry shape only",
+   "channel": "arxiv web search (WebFetch)",
+   "date_utc": "2026-11-30"
+  },
+  {
+   "query": "arxiv.org/search abstract: curvature trajectory matching localization",
+   "n_results": 29,
+   "screening": "0 relevant",
+   "channel": "arxiv web search (WebFetch)",
+   "date_utc": "2026-11-30"
+  },
+  {
+   "query": "arxiv.org/search abstract: OpenStreetMap \"visual odometry\"",
+   "n_results": 1,
+   "screening": "2609.10336 included (abstract)",
+   "channel": "arxiv web search (WebFetch)",
+   "date_utc": "2026-11-30"
+  },
+  {
+   "query": "arxiv.org/search abstract: \"generalized zero-shot\" calibrated stacking seen unseen",
+   "n_results": 1,
+   "screening": "2509.08280 not included; Chao et al. 1605.04253 found by targeted search",
+   "channel": "arxiv web search (WebFetch)",
+   "date_utc": "2026-11-30"
+  }
+ ],
+ "targeted_web_queries": [
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Newson Krumm Hidden Markov map matching through noise and sparseness 2009",
+   "outcome": "newson2009hmm"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Brubaker Geiger Urtasun Lost! Leveraging the crowd ...",
+   "outcome": "brubaker2013lost"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Floros OpenStreetSLAM ICRA 2013",
+   "outcome": "floros2013openstreetslam"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Badino Huber Kanade Visual topometric localization IV 2011",
+   "outcome": "badino2011topometric; badino2012realtime"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "OrienterNet Sarlin 2023",
+   "outcome": "sarlin2023orienternet (arXiv 2304.02009)"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Brubaker Map-based probabilistic visual self-localization TPAMI 2016",
+   "outcome": "brubaker2016mapbased"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Gustafsson Particle filters for positioning, navigation, and tracking 2002",
+   "outcome": "gustafsson2002particle"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Mokhtarian Mackworth multiscale curvature-based shape representation 1992",
+   "outcome": "mokhtarian1992css"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Arkin et al. efficiently computable metric polygonal shapes",
+   "outcome": "arkin1991turning"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Sakurai Faloutsos Yamamuro SPRING ICDE 2007",
+   "outcome": "sakurai2007spring"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Umeyama least-squares transformation parameters 1991",
+   "outcome": "umeyama1991"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Wolfson On curve matching 1990",
+   "outcome": "wolfson1990curve"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "TUM autonomous motorsport IAC arXiv 2205.15979",
+   "outcome": "betz2023tum (arXiv)"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "ForzaETH race stack SynPF",
+   "outcome": "baumann2024forzaeth; lim2024robustness"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "AMZ Driverless Kabzan 1905.05150",
+   "outcome": "kabzan2019amz"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Autonomous vehicles on the edge survey Betz",
+   "outcome": "betz2022survey"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "A2RL autonomous racing localization GNSS-denied",
+   "outcome": "hoffmann2026a2rl (2602.08571); Massa et al. 2020 Sensors noted, not included"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Scheirer Toward open set recognition 2013",
+   "outcome": "scheirer2013openset"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Bayes estimator circular loss circular median",
+   "outcome": "led to nitzan2016periodic"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Stochastic Filtering Using Periodic Cost Functions",
+   "outcome": "nitzan2016periodic (authors corrected: Nitzan, Routtenberg, Tabrikian)"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Buchin Buchin Wang partial curve matching Frechet SODA 2009",
+   "outcome": "buchin2009partial"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Dellaert Kaess Factor graphs for robot perception",
+   "outcome": "dellaert2017factor"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Road descriptors fast global localization OSM (PMC10537067)",
+   "outcome": "ninan2023roaddescriptors"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Milford Wyeth SeqSLAM ICRA 2012",
+   "outcome": "milford2012seqslam"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Dellaert Fox Burgard Thrun Monte Carlo localization 1999",
+   "outcome": "dellaert1999mcl"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Alt Godau Frechet distance polygonal curves 1995",
+   "outcome": "alt1995frechet (venue pages unverified)"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Belongie Malik Puzicha shape contexts 2002",
+   "outcome": "belongie2002shape"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "Saerens Latinne Decaestecker adjusting outputs to new priors 2002",
+   "outcome": "saerens2002adjusting"
+  },
+  {
+   "channel": "WebSearch/WebFetch (targeted)",
+   "date_utc": "2026-11-30",
+   "query": "arXiv abs pages: 2609.10336, 1605.04253, 1910.13065, 1706.04599, 2202.03807",
+   "outcome": "caballero2026; chao2017gzsl; chao2019survey; guo2017calibration; 2202.03807 screened, not included"
+  }
+ ],
+ "full_text_read": [
+  "Newson & Krumm 2009 (microsoft.com PDF)",
+  "Brubaker et al. 2016 TPAMI (cvlibs PDF)",
+  "Floros et al. 2013 (RWTH PDF)",
+  "Badino et al. 2012 ICRA (cvlibs PDF)",
+  "Lim et al. 2024 SynPF (arXiv PDF, 2 pages)",
+  "Nitzan et al. 2016 JAIF (isif.org PDF)",
+  "Hoffmann et al. 2026 A2RL (arXiv PDF; localisation sections)",
+  "Chao et al. 2016 GZSL (arXiv PDF; method sections)",
+  "Ninan & Rathinam 2023 (PMC full text via fetch summary)"
+ ],
+ "dropped_or_limited": [
+  "Gustafsson et al. 2002 full text: people.isy.liu.se DNS failure -> kept abstract-only",
+  "Alt & Godau 1995 volume/pages: dblp + scilit bot-protected (not bypassed) -> pages omitted",
+  "Massa et al. 2020 Sensors (LiDAR GNSS-denied racing, Roborace): seen in search snippet only, not opened -> not included",
+  "arXiv API: 9 of 14 queries rate-limited (HTTP 429) -> substituted with arXiv web search + targeted search"
+ ],
+ "totals": {
+  "records_screened_approx": 160,
+  "references_included": 33,
+  "full_text_or_section_reads": 9
+ }
+}

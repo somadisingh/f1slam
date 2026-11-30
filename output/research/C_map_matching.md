@@ -3,11 +3,45 @@
 Date: 2026-11-30. Stream C of 5. Protocol: CONTEXT.md (literature-survey + three-way-scan + critical-thinking).
 Files: this report; `C_search_log.json`; `C_references.bib` (33 verified entries); scripts and raw results in
 `C_scripts/` (`c0_extract.py`, `c1_feasibility.py`, `c2_summarise.py`, `c3_heading_check.py`,
-`results/feasibility_rows.csv`, `results/summary.md`).
+`results/feasibility_rows.csv`, `results/summary.md`; v2 for the official metric:
+`c4_official_metric.py`, `results/official_rows.csv`, `results/official_summary.md`).
 
 ---
 
-## 0. Summary of findings
+## 0a. Update after the official metric was published (v2, 2026-11-30)
+
+The official clip score is track · (0.10 + 0.25 s_start + 0.15 s_span + 0.50 s_path).
+- Track is a **gate**: a wrong track scores 0.
+- s_start falls linearly to 0 at 100 m, measured in metres along the map with **no wrap**.
+- s_span falls linearly to 0 at 60 m.
+- s_path falls to 0 when the similarity-fit RMSE reaches 20 % of the true path length.
+- Saudi never appears. Dutch, Miami and São Paulo appear only in test.
+
+Changes made: Section 6 is rewritten for this exact formula, and Section 2.7 adds a re-run with 23 candidate
+maps, the no-wrap constraint and 3 unseen tracks. The v1 numbers in Sections 0-2.6 used 24 candidates and a
+circular start error. They are kept for traceability.
+
+**Headline v2 numbers.** These are geometry only, at moderate synthetic VO noise, using the official clip
+score (mean over clips, a wrong track scores 0):
+
+| Clip set | Official score | Track accuracy |
+|---|---|---|
+| Real seen-track telemetry | 0.79 | 88 % |
+| Synthetic clips on the 3 test-only circuits, demean / detrend | 0.74 / 0.82 | 80 / 86 % |
+| Seen-track telemetry, **track given (e.g. by appearance)** | 0.89 | 100 % |
+
+- Organiser's zero-shot baseline: 0.75.
+- Track accuracy per test-only circuit, moderate noise: Dutch 97 %, São Paulo 77-83 %, Miami 67-77 %.
+- With the track given, s_path is about 0.95 and s_start about 0.87. **s_span is about 0.65 and is the weak
+  term:** a 5 % VO scale error on a 390 m clip is about 20 m, against a 60 m zero point. VO scale, or a span
+  prior, is therefore worth more than position refinement.
+- An explicit Bayes decoder (marginal track × expected score, triangle-kernel start/span) was **no better than
+  argmin decoding** (±1 point) with an uncalibrated likelihood. Its value comes once geometry is fused with
+  appearance (Section 6).
+- **New structural prior:** no train clip crosses the start/finish line (0/15,240 have fraction_end <
+  fraction_start, and none start above 0.99). Windows that wrap are now forbidden.
+
+## 0. Summary of findings (v1: 24 candidate maps, circular start error)
 
 1. **Geometry alone identifies track and position for most clips, including the 4 tracks with no video.**
    Our feasibility test matched heading-vs-distance profiles against all 24 maps, with free rotation and a
@@ -203,6 +237,56 @@ Per unseen track (moderate, detrend), track top-1 / top-3:
 - (iv) The scale search assumes a single global scale error per clip. Scale drift within a clip is untested.
 - (v) We did not test temporal misalignment between VO and frames, or lateral line offset. Different cars take
   different lines, but heading residuals of 2.4° RMS already include this for the training laps.
+
+### 2.7 v2 re-run under the official metric (`c4_official_metric.py`, 54 s on 8 cores)
+
+**Protocol.**
+- 23 candidate maps; Saudi is removed.
+- Windows that cross the start/finish line are forbidden.
+- Synthetic clips are cut inside one lap: 30 each for Dutch, Miami and São Paulo, and 10 for each seen track.
+- Same 600 telemetry clips and the same noise model as v1.
+- s_path uses the denominator "polyline length of the 6 true points". This is an **assumption**. If the
+  official "true path length" means the whole clip, e_path halves; `score_alt` in the CSV gives that variant,
+  about +0.01.
+- Decoders:
+  - **D0:** argmin MSE.
+  - **D1:** posterior ∝ exp(−n·MSE/2τ²) with τ ∈ {2, 4, 8}°. Track = argmax P(k)·E[score | k]. Start and span
+    = argmax of the posterior convolved with the 100 m / 60 m triangles. Path is snapped when ≥ 80 % of the
+    within-track mass is within ±50 m.
+  - **Oracle-track:** D1 restricted to the true track.
+
+**Mean official clip score.** Values are demean / detrend (D1 uses τ = 4°).
+
+| Noise | Clips | D0 (geometry only) | D1 (Bayes) | Oracle track | Track accuracy (D0) |
+|---|---|---|---|---|---|
+| mild | seen telemetry | 0.89 / 0.82 | 0.89 / 0.82 | 0.93 / 0.91 | 0.96 / 0.89 |
+| mild | 3 test-only, synthetic | 0.91 / 0.91 | 0.91 / 0.88 | 0.96 / 0.96 | 0.93 / 0.93 |
+| moderate | seen telemetry | **0.79** / 0.77 | 0.78 / 0.77 | **0.89** / 0.89 | 0.88 / 0.85 |
+| moderate | 3 test-only, synthetic | 0.74 / **0.82** | 0.74 / 0.82 | 0.90 / 0.94 | 0.80 / 0.86 |
+| moderate | seen, synthetic (uniform starts) | 0.64 / 0.69 | 0.64 / 0.70 | 0.87 / 0.90 | 0.69 / 0.73 |
+| severe | seen telemetry | 0.50 / 0.52 | 0.47 / 0.49 | 0.81 / 0.84 | 0.59 / 0.60 |
+| severe | 3 test-only, synthetic | 0.45 / 0.55 | 0.48 / 0.52 | 0.80 / 0.83 | 0.52 / 0.60 |
+
+**Component scores, oracle track, moderate, demean.**
+
+| Clips | s_start | s_span | s_path | Median e_start | Median e_span |
+|---|---|---|---|---|---|
+| Seen telemetry | 0.87 | **0.65** | 0.95 | 7.2 m | 15.5 m |
+| 3 test-only, synthetic | 0.81 | 0.67 | 0.99 | 3.4 m | 7.6 m |
+
+**Path, official normalisation, oracle track.**
+- The VO path gives a median e = 0.64 % at moderate noise; map snapping gives 0.33-0.39 %.
+- Mean s_path is 0.952 for VO and 0.960-0.964 for snapped. Path is nearly saturated either way.
+
+**Takeaways.**
+1. Track identity gates everything. Geometry alone gets about 0.8 of an "oracle-track" score at moderate
+   noise.
+2. Given the track, **span** (VO scale) is the largest remaining loss. It costs 0.15 × 0.35 ≈ 0.05 per clip,
+   more than start (0.25 × 0.13 ≈ 0.03) or path (0.5 × 0.05 ≈ 0.025).
+3. The decoder sophistication of D1 does not matter much yet. It matters once appearance and geometry
+   disagree (Section 6).
+4. Per test-only circuit at moderate noise (D0 track accuracy, demean / detrend): Dutch 0.97 / 0.97,
+   São Paulo 0.77 / 0.83, Miami 0.67 / 0.77.
 
 ---
 
@@ -656,42 +740,73 @@ Source: Sensors 23(18):7915 | Year: 2023 | Link: pmc.ncbi.nlm.nih.gov/articles/P
 
 ---
 
-## 6. Metric-aware decoding (position / span / path)
+## 6. Metric-aware decoding for the official formula (v2; replaces the v1 circular-loss section)
 
-**State posterior.** p(k, s₀, ℓ | clip) on a grid: track k, start arc-length s₀ (1-2 m bins on a circle of
-length L_k), and span ℓ (or VO scale). This is cheap: 24 × 5,000 × 21 cells.
+**Score of one clip.** For a prediction a = (k̂, ŝ, ℓ̂, P̂):
 
-1. **Track (10 %).** Exact-match accuracy is maximised by argmax_k p(k | clip). Here p(k | clip) is the
-   marginal over s₀ and ℓ, not the max. The max-product score favours tracks with one lucky window;
-   sum-product is the Bayes decision for 0/1 loss. [reader-inferred standard decision theory]
-2. **Start position (part of 40 %).** The metric is "metres along the reference map", circular.
-   - If the loss is |Δs|_circ (APE-like), the Bayes action is the **circular median** of p(s₀ | k̂). Compute
-     it exactly on the grid: expected loss for every candidate is a circular convolution of the posterior with
-     |·|_circ (one FFT).
-   - If the loss is a hit within a tolerance τ, the Bayes action is the **mode of the posterior convolved with
-     a width-2τ box**.
-   - The circular *mean* is right only for the cosine loss, or a unimodal symmetric posterior [D7].
-   - Because the track score is separate, and position is presumably worthless when the track is wrong, decode
-     s₀ conditional on k̂. If the metric instead gives partial credit on a wrong track (e.g. normalised
-     fraction compared regardless of track), marginalise over k as well. **Re-check when the Kaggle formula is
-     public.**
-3. **Span.**
-   - Posterior median of ℓ for an L1 loss. ℓ = VO distance × scale. Its error is dominated by VO scale error
-     (3-4 % median at moderate noise).
-   - **Strong extra prior:** once (k, s₀) are known, the training telemetry gives the speed profile at that
-     place. Speed std is 8 % median across clips (CONTEXT finding 6), so ℓ_prior = ∫ v_k(s) dt is an
-     independent span estimate. Combine with VO by precision weighting.
-   - For unseen tracks, use a physics prior v(s) ≈ min(v_max, √(a_lat/κ(s))) with a_lat fitted on seen tracks.
-4. **Path (50 %).** Similarity-aligned, so only shape matters.
-   - VO path alone already reaches 1.9 % median normalised error (moderate).
-   - Snapping to the map at s₀ + d(t_q) helps when confident, but costs when wrong.
-   - The Bayes action under Procrustes loss is **minimum-Bayes-risk selection**. Among candidates {VO path,
-     top-M map-snapped paths}, choose the one minimising Σ_m w_m · Procrustes(candidate, path_m). Here w_m are
-     posterior weights and path_m are map paths of the top modes plus the VO path. This generalises our margin
-     gate, which already cut the mean error from 3.1 % to 2.3 %. [reader-inferred; MBR decoding is a
-     transfer from MT/ASR]
-   - The scored points are at *time* quantiles. Use VO's own distance-vs-time (relative), which is
-     scale-free, to place them along the map.
+S(a) = 1[k̂ = k] · (0.10 + 0.25·max(0, 1 − |ŝ − s₀|/100) + 0.15·max(0, 1 − |ℓ̂ − ℓ|/60) + 0.50·max(0, 1 − e(P̂)/0.20))
+
+- ŝ is the start in metres = L·fraction.
+- ℓ is the span in metres.
+- e = RMSE of the similarity-fitted path divided by max(true path length, 5 m).
+
+**Posterior.** Let p(k, s₀, ℓ | x) be the posterior from the fused grid (Section 7). Because of the gate, the
+expected score factorises:
+
+E[S(a)] = P(k̂ | x) · V(k̂, ŝ, ℓ̂, P̂), with
+V = 0.10 + 0.25·E[tri₁₀₀(ŝ − s₀) | k̂] + 0.15·E[tri₆₀(ℓ̂ − ℓ) | k̂] + 0.50·E[s_path(P̂) | k̂].
+
+Given k̂, the three terms only share the posterior, so each is maximised separately.
+
+1. **Start (not circular).** ŝ* = argmax_s Σ_{s₀} p(s₀ | k̂)·max(0, 1 − |s − s₀|/100).
+   - This is the posterior (marginalised over ℓ) convolved with a 200 m-wide triangle, then argmaxed. It is
+     one `np.convolve` per track.
+   - Its form depends on the posterior's shape:
+     - **unimodal and narrower than about 50 m:** ≈ the posterior median or mode;
+     - **two modes less than 100 m apart:** a mass-weighted compromise between them;
+     - **two modes more than 200 m apart:** the heavier mode, *never* the midpoint, which scores 0.
+   - Neither the circular mean nor the circular median of v1 is right here. The error is linear in metres with
+     no wrap, and clips never cross the start/finish line (0/15,240 in train). Restrict s₀ ∈ [0, L − ℓ].
+2. **Span.** ℓ̂* = argmax_ℓ Σ p(ℓ | k̂)·max(0, 1 − |ℓ − ℓ'|/60). This is the same triangle construction
+   with a 60 m half-width.
+   - Span here is the *difference* end − start in fraction × L, which equals the travelled arc length because
+     fraction is linear in distance (EDA finding 1).
+   - VO scale is the dominant error source (Section 2.7: s_span ≈ 0.65 at 5 % scale noise). Proposal 3's
+     speed-profile prior attacks the largest remaining loss.
+3. **Path.** P̂* = argmax over candidates of E[max(0, 1 − e(P̂, P)/0.20) | k̂]. Candidates are the VO
+   6-point path and map paths at the top within-track modes. Note:
+   - e is normalised by path length, and the zero point is 20 %, so a 390 m clip tolerates up to about 78 m
+     RMSE (or 39 m if "path length" means the 6-point polyline).
+   - Both the VO path and the snapped path score about 0.95-0.99 at realistic noise (Section 2.7).
+   - Snap when the within-track posterior is concentrated, otherwise keep VO. Path is nearly saturated, so
+     this is a second-order choice.
+   - The scored points sit at *time* quantiles. Place them using VO's relative distance-vs-time, which is
+     scale-free.
+4. **Track (the gate).** k̂* = argmax_k P(k | x)·V*(k), where V*(k) uses ŝ*, ℓ̂*, P̂* computed *within* track
+   k.
+   - This is not plain argmax P(k), because V ranges from 0.10 to 1.
+   - Example: a track with P = 0.45 and a sharp within-track posterior (V = 0.95) beats one with P = 0.55 and a
+     flat posterior (V = 0.60): 0.43 > 0.33.
+   - In practice V*(k) differs across tracks mainly through start/span sharpness. With geometry alone this
+     changed little (Section 2.7: D1 ≈ D0). It matters when appearance says "track A, position unsure" while
+     geometry says "track B, position sharp".
+   - P(k) must be the **marginal** over (s₀, ℓ) (sum-product), not the best-window score.
+5. **Candidate set and priors.**
+   - P(Saudi) = 0. Remove it from the grid.
+   - Dutch, Miami and São Paulo have no appearance data, so they get the open-set treatment (Section 7.3).
+   - Their prior share is unknown. Estimate it by EM on the 10,440 test clips [D6]. They appear *only* in
+     test, so their share there is likely well above the 3/23 a uniform prior would give if the train
+     distribution of seen tracks carries over.
+6. **No abstention.** A wrong track scores 0, the same as "unknown". Always predict the arg-max track, with
+   no reject option.
+7. **Aggregation.** The final score is the mean over clips. The "track-weighed mean" wording is ambiguous. If
+   it means per-track averaging, clips of rare tracks weigh more, and the test-only circuits' accuracy matters
+   proportionally more. Still decode each clip by its own expected score.
+
+**Organiser's baseline arithmetic.** The baseline reports 6.4 m start, 8.5 % path and 9 m span:
+0.10 + 0.25·0.936 + 0.15·0.85 + 0.50·0.575 = 0.749 ≈ 0.75. This reproduces their 0.75 only with **100 % track
+accuracy**. So their "zero-shot baseline" presumes the track is known, and its weak term is path (0.575). Our
+VO path scores about 0.95 on that term.
 
 ---
 
@@ -715,7 +830,8 @@ p(z | images, VO) ∝ p(k) · p(s₀ | k) · p(ℓ | k, s₀) · L_geo(VO | z)^{
      likelihood" avoids double-counting the train track imbalance (EDA finding 3).
    - Mix with a **uniform floor α** [A4], so a wrong confident retrieval cannot zero out the true cell.
 3. **Unseen tracks (open set).**
-   - For k ∈ {Dutch, Saudi, Miami, São Paulo}, set L_app = constant c_unseen ("no appearance information").
+   - For k ∈ {Dutch, Miami, São Paulo}, set L_app = constant c_unseen ("no appearance information").
+   - Saudi is removed from the grid; it never appears (v2).
    - Tune c_unseen exactly like γ in calibrated stacking [D4], by **leave-tracks-out**: retrain or re-score
      appearance with 4 seen tracks hidden, simulate them as unseen, and pick c to maximise the seen/unseen
      balanced score.
@@ -815,7 +931,7 @@ CNN on optical flow) as the "VO". Its heading profile only needs to be good to a
 
 **Idea.** Section 7 implemented end-to-end:
 
-posterior = prior × L_geo^{1/T_g} × (α + L_app / p_train)^{1/T_a}, with L_app = c_unseen on the 4 unseen
+posterior = prior × L_geo^{1/T_g} × (α + L_app / p_train)^{1/T_a}, with L_app = c_unseen on the 3 test-only
 tracks.
 
 T_g, T_a, α and c_unseen are fitted on grouped-CV folds. The **leave-4-tracks-out** fold simulates unseen
@@ -899,6 +1015,12 @@ recording.
    review.
 10. All feasibility numbers use a *synthetic* VO noise model. Real accuracy depends on stream B's measured VO
     error.
+11. (v2) The official "true path length" denominator is assumed to be the 6-point polyline. If it is the whole
+    clip, scores rise by about 0.01.
+12. (v2) "Clips never cross the start/finish line" is inferred from train (0/15,240). It is assumed to hold for
+    test.
+13. (v2) The test-only circuits' test share is unknown. The EM prior estimate [D6] is a proposal, not
+    measured.
 
 ## 12. Reproduce
 
@@ -908,4 +1030,5 @@ cd /Users/somaditya/cv-kaggle/f1/output/research/C_scripts
 ../../../.venv/bin/python -I c1_feasibility.py clean mild moderate severe   # ~18 s, 8 procs
 ../../../.venv/bin/python -I c2_summarise.py      # tables -> results/summary.md
 ../../../.venv/bin/python -I c3_heading_check.py  # telemetry-vs-map heading residual
+../../../.venv/bin/python -I c4_official_metric.py clean mild moderate severe  # v2 official metric, ~1 min
 ```

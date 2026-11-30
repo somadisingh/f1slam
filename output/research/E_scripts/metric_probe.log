@@ -1,0 +1,25 @@
+s_path (n=2000 clips): mean / median / share==0
+  straight    0.594 0.604 0.000
+  map_const   0.780 0.801 0.001
+  map_true    0.983 0.992 0.000
+  map_off50   0.722 0.754 0.004
+  map_off100  0.614 0.640 0.018
+  tel_true    1.000 1.000 0.000
+straight-line s_path by true-path curvature quartile:
+    straight  map_const  map_off100
+cq                                 
+0      0.793      0.817       0.732
+1      0.685      0.795       0.673
+2      0.546      0.790       0.580
+3      0.352      0.719       0.472
+true middle-50% path length (m): median 174, 5% 85
+
+lap length range (m): 3270 - 6946; 100 m = 1.44% - 3.06% of lap; 60 m = 0.86% - 1.83%
+span relative error 2%: mean s_span 0.860
+span relative error 5%: mean s_span 0.651
+span relative error 10%: mean s_span 0.328
+span relative error 15%: mean s_span 0.135
+clips crossing start/finish line in train: 0
+bimodal start posterior, modes 80 m apart: E[s] at mean=0.610, at major mode=0.591, at optimum(-22 m)=0.621
+bimodal start posterior, modes 150 m apart: E[s] at mean=0.297, at major mode=0.504, at optimum(-75 m)=0.504
+bimodal start posterior, modes 250 m apart: E[s] at mean=0.048, at major mode=0.504, at optimum(-125 m)=0.504

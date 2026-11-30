@@ -37,9 +37,48 @@ Provenance conventions used below:
    (track, fraction_start, span, the 6 path points) is a deterministic function of (track, fraction(t)),
    per CONTEXT.md finding 1. So a good (track, f0, f(t)) decode yields all of the score at once.
 4. **Two holes that appearance retrieval cannot fill on its own.** (i) Lap bins with no training clip
-   (CONTEXT finding 5). (ii) The 4 circuits with no training clips (finding 2). In both, VPR can at best
-   say "no confident match" (open-set signal). Position must then come from motion plus map geometry
-   (streams B and C). Calibrated retrieval confidence (Zaffar CVPR 2024; SUE) is the hand-off trigger.
+   (CONTEXT finding 5). (ii) The **3 test-only circuits: Dutch, Miami and São Paulo** (id NFC
+   `2025_são_paulo`). Saudi never appears, so never predict it. In both, VPR can at best say "no
+   confident match among the 20 seen circuits". Position, and for (ii) *which* of the 3 circuits, must
+   then come from motion plus map geometry (streams B and C). Calibrated retrieval confidence (Zaffar
+   CVPR 2024; SUE) is the hand-off trigger. "Unknown" is never a valid output, because a wrong track
+   zeroes the clip.
+
+### 0.1 Implications of the official metric (CONTEXT "OFFICIAL METRIC AND FACTS", published 2026-11-30)
+
+Clip score = track × (0.10 + 0.25·s_start + 0.15·s_span + 0.50·s_path), where:
+- s_start = max(0, 1 - e_start/100 m), with **no circular wrap**.
+- s_span = max(0, 1 - e_span/60 m).
+- s_path = max(0, 1 - (RMSE/len)/0.20).
+
+The organiser's zero-shot baseline (6.4 m start, 9 m span, 8.5% path error) scores 0.75. Arithmetic
+below is ours; `[reader-inferred]` only where marked.
+
+- **Track ID gates everything.** A 1% track error costs about 1% of the total score, more than any
+  plausible gain elsewhere. Retrieval's first job is near-100% track accuracy on the 20 seen circuits.
+  Its second job is a reliable "not one of the 20" decision that routes a clip to the
+  3-way Dutch/Miami/São Paulo geometric matcher. Track-level aggregation over a whole clip (hundreds
+  of frames, HMM marginal) should make seen-track ID near-saturated. The open-set threshold is the
+  risk [reader-inferred].
+- **Start-error targets.** s_start loses 0.01 per metre. To match the baseline's start term you need
+  a median of about 6 m or better. That means retrieval plus decoding must place the clip start to a
+  few metres, so 5 m HMM bins are too coarse for the final estimate. Use 1-2 m bins, or refine
+  sub-bin by interpolating the top-K neighbours' telemetry fractions. Dense 50 Hz labels give about
+  1 m spacing at 172 km/h even when frames are subsampled to 5 fps. Each 0.001 of fraction is
+  3.3-7 m.
+- **No wrap in the score.** Clips that cross the start/finish line must output the start fraction on
+  the correct side (near 0.99, not 0.01). A wrong side is a full-lap error, so s_start = 0. Keep the
+  circular state space inside the decoder, but unwrap the prediction deliberately.
+- **Span targets.** Span loses about 0.017 per metre (to zero at 60 m). Span ≈ Σ speed·dt. Retrieval
+  gives span as fraction(T) - fraction(0) from the decoded endpoints, so end-point errors add.
+  Fusion with VO speed (stream B) should be at least as good [reader-inferred].
+- **Path.** Path is the map polyline sampled at the decoded fraction(t), so it is already exact for
+  the correct track and start. Its error comes only from start and span errors moving the window
+  along a curved section.
+- **All clips are qualifying laps with a fixed forward camera.** Lap-to-lap appearance and speed
+  variance is lower than the earlier EDA assumed (no race traffic or safety car). That favours
+  retrieval with a telemetry speed prior. Night circuits are filmed at the same session time-of-day
+  as their training clips, which lowers the night-invariance priority (§2.7) [reader-inferred].
 5. **In-domain fine-tuning is cheap and is the main expected gain beyond zero-shot.** Treat
    (track, ~10-25 m bin) as classes (CosPlace / EigenPlaces / Divide&Classify style), or use a
    SALAD/BoQ head with multi-similarity loss on the training frames. Group splits by recording.
@@ -60,6 +99,20 @@ direct arXiv abs/HTML pages, Crossref API (DOI check), PMLR page, CMU RI publica
   because the four parallel streams share one IP. The runner retried each query 4 times with
   45-60 s back-off and logged the result. Queries that failed are marked `note: HTTP 429` in the log,
   with result_count 0. They are not "no papers exist".
+- **Retry outcome.** A spaced retry (45-60 s back-off) later succeeded for 8 of the 12 batch-2
+  queries:
+  - SeqSLAM/SeqNet/SeqMatchNet: 14 results.
+  - day AND night: 15.
+  - autonomous racing AND localization: 15.
+  - racing AND onboard camera: 2.
+  - "Formula 1" AND video: 2, of which only VROOM is relevant.
+  - APR AND limitations: 7.
+  - place recognition AND HMM: 3, which surfaced HM4 2011.00450 and filtering approaches 1811.08063.
+    Both are title-only, so they are not cited.
+  - topological localization AND route: 4.
+
+  A third spaced batch (title lookups for MegaLoc/BoQ and EigenPlaces/CosPlace, DINOv3 AND place
+  recognition, VPR AND uncertainty) is logged in the JSON.
 - **Compensation.** We used targeted WebSearch queries (logged, ~10 links each). We then opened each
   candidate's arXiv abs page directly (title, date, comments and journal-ref scraped; 70 pages in
   total), plus Crossref for SeqSLAM, PMLR for SeqMatchNet, and the CMU RI page for Badino 2011.
@@ -124,7 +177,7 @@ Berton et al. | ICCV 2023 | arXiv:2308.10832 | code: github.com/gmberton/EigenPl
   - Method weaknesses:
     - Assumes images "are likely aligned in a straight line along a road", which is "certainly not
       true in general" [author-acknowledged, §3.2].
-    - Weak at night, with SVOX-night R@1 58.9 even at 2048-D (Table). Six of our circuits are night or
+    - Weak at night, with SVOX-night R@1 58.9 even at 2048-D (Table). Five of our 23 appearing circuits are night or
       dusk races [reader-inferred from the reported numbers].
     - The viewpoint-robustness motivation matters little for us. An onboard camera follows almost the
       same racing line every lap (CONTEXT finding 1: about 1 m RMS), so lateral viewpoint change is
@@ -150,7 +203,7 @@ Keetha et al. | IEEE RA-L 2023 (presented at ICRA 2024) | arXiv:2308.00688 | cod
   33.2 and 29.3. Oxford day-night 99.5. Pitts30k 87.7, below MixVPR's 91.5.
   **Relevance:** the "domain vocabulary from the database" recipe fits a racetrack domain far from
   street view, and it needs zero labels. It is the natural zero-shot fallback descriptor, including for
-  the 4 unseen circuits if we ever have reference footage, which we do not.
+  the 3 test-only circuits if we ever had reference footage, which we do not.
   - Method weaknesses:
     - "AnyLoc-VLAD is inferior by 3-4% on daytime conditions of Pitts30k and St Lucia"
       [author-acknowledged, §V-A1]. Supervised street-trained models win in-domain.
@@ -189,7 +242,7 @@ Ali-bey, Chaib-draa, Giguère | CVPR 2024 | arXiv:2405.07364 | code + weights: g
 - WHAT: DINOv2-BoQ: MSLS-val 93.8, Pitts30k 93.7, Nordland* 81.3, Nordland** 90.6,
   AmsterTime 63.0. ResNet-50 BoQ: SVOX-night 87.1 vs MixVPR 64.4 and EigenPlaces 58.9.
   **Relevance:** the strongest published night robustness among the heads we checked (SVOX-night).
-  Night circuits are 6 of 24 for us.
+  Night/dusk circuits are 5 of the 23 that appear (Saudi never appears).
   - Method weaknesses:
     - Struggles on AmsterTime's "decades-old historical imagery" [author-acknowledged, §4.3]. That is
       long-term change, which matters less for us because all our data is 2025.
@@ -311,8 +364,12 @@ Read scope: abstract_only for all four.
   plus resolution and size flexibility. SigLIP 2 adds self-distillation and masked prediction to
   improve dense and localisation features.
 - WHAT: Every leading VPR head above (SALAD, BoQ, MegaLoc, AnyLoc, CricaVPR, SelaVPR) is built on
-  **DINOv2**. In our search (logged) we found **no paper that benchmarks DINOv3 for VPR**. That is an
-  open question, and a cheap ablation for us.
+  **DINOv2**. The only DINOv3 VPR evidence found is TFA (arXiv:2609.25937, preprint;
+  read scope: abstract_only). It is a **training-free, label-free aggregation** on frozen DINOv2/DINOv3.
+  It reports +17.4 R@1 over AnyLoc on MSLS-val and +9.6 on SPED with DINOv2-B, and 91.5 R@1 on
+  Pitts30k with DINOv2-G. DINOv3 appears only in its aerial/cross-view protocols. **No ground-level
+  DINOv3-vs-DINOv2 VPR comparison was found**, so this is an open question and a cheap ablation for
+  us. TFA is also a candidate drop-in replacement for AnyLoc-VLAD in the zero-training baseline.
   - Method weaknesses: not assessed (read scope: abstract_only).
   - Licence notes: the DINOv3 weights are under a bespoke Meta licence (LICENSE.md "DINOv3 License",
     updated 2025-08-19). Read it before use. DINOv2 is Apache-2.0.
@@ -580,7 +637,7 @@ Read scope: abstract_only.
 | T5 Verification / re-ranking | P26, P27, P11 | Precision for top-K | Sparse vs dense vs 3-D matching; adaptive re-rank | Only for low-confidence clips |
 | T6 Uncertainty | P28 | Avoid confident failures | Retrieval stats vs learned vs GV vs pose spread (SUE) | Emission weights, open-set trigger |
 | T7 APR limits | P29, P23 | Can a net regress pose? | Theory + experiments | Argues for retrieval as the main appearance path |
-| T8 Night invariance | NocPlace, SimMinMax, BoQ | Night is the hardest condition | Generative translation vs darkening augmentation | 6 night/dusk circuits |
+| T8 Night invariance | NocPlace, SimMinMax, BoQ | Night is the hardest condition | Generative translation vs darkening augmentation | 5 night/dusk circuits (Saudi absent); lower priority since all clips are qualifying |
 | T9 Motorsport | VROOM, RACECAR, DeepRacing | Racing perception | Reconstruction, multimodal, game | No appearance-localisation precedent |
 
 ---
@@ -627,7 +684,8 @@ G3. **Dense, same-route, labelled databases are the norm in teach-and-repeat** b
     deep VPR evaluation. Modern descriptors (DINOv2 heads) have not been combined with route HMMs on
     dense video databases in the papers found. TRAIL is the closest, but it targets *unordered*
     databases.
-G4. **DINOv3 / SigLIP 2 for VPR: no evaluation found.**
+G4. **DINOv3 / SigLIP 2 for ground-level VPR: no evaluation found.** DINOv3 appears only in TFA's
+    (arXiv:2609.25937) aerial/cross-view protocols.
 G5. **Open-set VPR (query from a place with no reference)** is handled only by off-map/dustbin states
     (P17, P24). There is no work on deciding *which unmapped route* the query belongs to. That needs
     geometry (stream C).
@@ -642,12 +700,12 @@ G6. **Coverage holes.** VPR assumes the database covers the query area. MegaLoc 
 |---|---|---|
 | SeqSLAM line search (P16) | Search over (f0, mean speed) lines in the frame × database-fraction similarity matrix, per track | A clip is 5-15 s on a fixed route, with speed known within ±8% from training statistics at the same lap position (CONTEXT finding 6) |
 | Doan / Xu HMM (P23, P24) | Hidden state = (track, fraction bin of ~5 m). Transition = forward progress in [v_min·Δt, v_max·Δt] (a speed prior per bin from telemetry). Emission = exp(-λ·d) over the kNN of each frame. Forward-backward or Viterbi per clip; circular wrap | The training telemetry gives a *position-dependent speed prior*, a far stronger motion model than generic odometry |
-| Off-map / dustbin state (P17, P24) | An "unknown track / uncovered bin" state with the likelihood of the k-th best match | Handles the 4 unseen circuits and coverage holes. Hands off to VO + map matching |
+| Off-map / dustbin state (P17, P24) | An "unknown track / uncovered bin" state with the likelihood of the k-th best match | Handles the 3 test-only circuits and coverage holes. Hands off to VO + map matching |
 | SUE (P28) | Per-frame confidence = spread of the top-K neighbours' fractions (circular) and of their tracks | Down-weights aliased frames (long straights, tunnels, night) |
 | CosPlace / IM2GPS (P2, P30) | Train with a CosFace classification loss over (track, 10-25 m bin) classes; predict by kNN + KDE | Labels are free and dense. Avoids mining |
 | RSF (P13) | Fine-tune MegaLoc / BoQ on the training frames with real cross-lap positives | The domain gap from street view to racetrack is large. RSF shows gains grow with domain gap |
 | VROOM masking (P-VROOM) | Mask the static car-body region before descriptor extraction | Cockpit pixels are identical across tracks and would dominate similarity |
-| JIST SeqGeM (P18) | Clip-level or window-level descriptor for cheap track ID (24-way) | Track ID needs only coarse, order-free evidence |
+| JIST SeqGeM (P18) | Clip-level or window-level descriptor for cheap track ID (20 seen + open-set) | Track ID needs only coarse, order-free evidence |
 
 ---
 
@@ -667,29 +725,39 @@ G6. **Coverage holes.** VPR assumes the database covers the query area. MegaLoc 
 - **Query.** For each validation clip, sample frames at the same rate (40-75 frames) and take the
   top-K=50 neighbours for each frame. Emission over (track, bin) = Σ_k exp(-λ·d_k), normalised by
   per-bin database density (the SUE caveat).
-- **Decoding.** For each track, run Viterbi over 5 m bins with transition limited to
-  [0.7, 1.3] × (telemetry median speed at that bin) × Δt (circular wrap). Pick the track with the max
-  marginal likelihood. Output fraction(t) → fraction_start, span, and the 6 path points from the map
-  polyline.
-- **Validation.** Grouped CV by recording (CONTEXT finding 4). Hold out entire laps. Evaluate track
-  accuracy, |Δfraction|·L in metres, span error, and path Procrustes error.
+- **Decoding.** For each of the 20 seen tracks, run a coarse Viterbi over 5 m bins with transition
+  limited to [0.7, 1.3] × (telemetry median speed at that bin) × Δt (circular wrap inside the
+  decoder). Pick the track with the max marginal likelihood. Then refine the start to sub-metre bins
+  by a weighted median of the top-K neighbours' exact 50 Hz telemetry fractions, aligned along the
+  decoded path. Output fraction(t) → fraction_start (unwrapped near start/finish), span, and the
+  6 path points from the map polyline.
+- **Targets (official metric, §0.1).** Seen-track ID ≥ 99.5% on grouped CV. Median start error
+  ≤ 5 m (s_start ≥ 0.95). Fewer than 2% of clips with start error > 100 m (which gives s_start = 0).
+  Span error ≤ 6 m (s_span ≥ 0.9). The organiser's 0.75 baseline (6.4 m / 9 m / 8.5%) is the bar to
+  beat [reader-inferred thresholds].
+- **Validation.** Grouped CV by recording (CONTEXT finding 4). Hold out entire laps. Evaluate with the
+  official clip score (track gate × weighted s_start, s_span, s_path) and its components.
 - **Expected failure modes.**
   1. Aliasing on long straights: fraction ambiguity along the straight. Partly resolved by the speed
      prior and the clip endpoints.
   2. Coverage holes: no emission mass, so the HMM bridges them only if the clip also sees covered
      bins.
   3. Night tracks with sparse lighting.
-  4. Other cars filling the frame (overtakes, safety car).
-  5. The 4 unseen circuits: they will be force-matched to a wrong known track unless the open-set
-     threshold triggers.
+  4. Other cars filling the frame. This should be rare, since all clips are qualifying laps.
+  5. The 3 test-only circuits (Dutch, Miami, São Paulo): they will be force-matched to a wrong seen
+     track, which zeroes the clip, unless the open-set threshold triggers. They must then be assigned
+     to one of exactly those 3 by stream C. Never predict Saudi.
   6. Possible broadcast overlays or camera-position differences between teams. Unknown until videos
      are inspected.
+  7. Start/finish wrap: predicting 0.99 vs 0.01 gives a full-lap start error, since the score has no
+     wrap.
 - **Landing plan.**
   - Day 1-2: decode, mask, extract MegaLoc on a 10% subset of tracks; sanity-check top-1 fraction
     error on held-out laps.
   - Day 3-4: full DB, HMM decoder, first submission.
-  - Day 5: threshold the open-set rule on held-out *tracks* (leave-one-track-out simulates the
-    unseen circuits).
+  - Day 5: threshold the open-set rule on held-out *tracks*. Leave-3-tracks-out simulates the 3
+    test-only circuits. Tune for the clip-score trade-off: a false 'unseen' costs a seen clip, and a
+    missed unseen costs that clip.
 - **Fallback.** Per-frame majority vote over the top-K neighbours' (track, fraction), then a robust
   line fit fraction = f0 + s·t (RANSAC). No HMM.
 
@@ -714,7 +782,7 @@ G6. **Coverage holes.** VPR assumes the database covers the query area. MegaLoc 
 
 ### Proposal A3 (cheap add-ons, as time permits)
 - (a) **Clip-level track classifier.** JIST-style SeqGeM over frame descriptors, or a linear probe on
-  mean-pooled DINOv2 CLS tokens, 24-way plus open-set via max-softmax or energy. Use as a prior on the
+  mean-pooled DINOv2 CLS tokens, 20-way (seen circuits) plus open-set via max-softmax or energy. Use as a prior on the
   HMM track marginal. Under an hour of training.
 - (b) **Adaptive geometric verification.** SuperPoint+LightGlue (check SuperPoint weight licence;
   DISK or ALIKED + LightGlue as an Apache-2.0 alternative), run only on clips whose SUE spread or
@@ -727,7 +795,7 @@ G6. **Coverage holes.** VPR assumes the database covers the query area. MegaLoc 
 ### Interfaces to other streams
 - Stream B (VO): span and speed. Replaces the telemetry speed prior in the HMM transition for coverage
   holes and unseen tracks.
-- Stream C (geometry-to-map): sole localiser for the 4 unseen circuits and long coverage holes.
+- Stream C (geometry-to-map): sole localiser (and 3-way track ID) for the 3 test-only circuits (Dutch, Miami, São Paulo) and long coverage holes.
   Triggered by A1's open-set state.
 - Stream E (data structure): near-duplicate detection is a special case of A1 (distance ≈ 0 →
   inherit label). Grouped CV is required for honest threshold tuning.
@@ -752,11 +820,14 @@ G6. **Coverage holes.** VPR assumes the database covers the query area. MegaLoc 
 8. That SeqGeM's order invariance loses useful lap-direction information.
 9. That CosPlace-style spatially separated groups would remove the useful along-track hard negatives on
    a 1-D loop.
-10. That the 4 unseen circuits can be detected as open-set by retrieval confidence thresholds.
+10. That the 3 test-only circuits can be detected as open-set by retrieval confidence thresholds.
     Leave-one-track-out CV is needed to check this.
 11. That re-ranking adds little when first-stage retrieval is near-saturated (extrapolated from P27).
-12. That night circuits will be the hardest cases. This follows from benchmark night numbers, but our
-    night races are the same circuit at the same time of day across sessions, which may make them easy.
+12. That night circuits will be the hardest cases. This follows from benchmark night numbers. Since
+    all clips are qualifying laps filmed at the same time of day per circuit, this is now *less*
+    likely.
+13. The metric-derived targets in §0.1 and A1 (≤ 5 m start, ≤ 6 m span, ≥ 99.5% track): our
+    arithmetic on the published formula, not evidence from any paper.
 
 ## 9. External-data flags
 - MegaLoc, BoQ, SALAD, CosPlace, EigenPlaces, MixVPR, JIST: use **pretrained weights only** (trained
