@@ -6,8 +6,10 @@ s_span  = max(0, 1 - L*|(fe_p-fs_p) - (fe_t-fs_t)| / 60)
 s_path  = max(0, 1 - e_path/0.20), e_path = RMSE(sim-fitted pred, true) / max(true path length, 5)
 
 Open points (not specified on the page, flagged):
- - "true path length": we default to the length of the full clip trajectory (distance travelled);
-   `path_len="six"` uses the polyline through the 6 true points instead.
+ - "true path length": we default to the STRICTER reading, the polyline through the 6 true points
+   (`path_len="six"`); `path_len="full"` uses the whole clip trajectory. The organiser baseline's 8.5 % path
+   error matches a straight line under the 6-point reading (7.9 %), weak evidence for it (review v1).
+ - NaN / inf in the six points -> path component 0 (as on the Kaggle page); start/end NaN -> treated as 0 score.
  - reflection in the similarity fit: default disallowed (proper rotation), `allow_reflection=True` to test.
  - "track-weighed mean": implemented as a plain mean over clips; `per_track=True` averages per true track.
 """
@@ -23,7 +25,8 @@ def similarity_fit(P: np.ndarray, Q: np.ndarray, allow_reflection: bool = False)
     mp, mq = P.mean(0), Q.mean(0)
     A, B = P - mp, Q - mq
     va = (A ** 2).sum()
-    if va < 1e-12:  # degenerate prediction: all points equal -> best fit is the centroid
+    # degenerate prediction (all points equal, relative to its own magnitude): best fit is the centroid
+    if va <= 1e-12 * max(1.0, float((P ** 2).sum())):
         return np.repeat(mq[None], len(P), 0)
     U, S, Vt = np.linalg.svd(A.T @ B)
     d = 1.0 if allow_reflection else np.sign(np.linalg.det(U @ Vt)) or 1.0
@@ -42,15 +45,15 @@ def path_error(pred6: np.ndarray, true6: np.ndarray, true_len: float, allow_refl
 
 
 def clip_scores(track_ok, e_start_m, e_span_m, e_path):
-    s_start = np.clip(1 - np.asarray(e_start_m) / 100.0, 0, 1)
-    s_span = np.clip(1 - np.asarray(e_span_m) / 60.0, 0, 1)
+    s_start = np.nan_to_num(np.clip(1 - np.asarray(e_start_m, float) / 100.0, 0, 1), nan=0.0)
+    s_span = np.nan_to_num(np.clip(1 - np.asarray(e_span_m, float) / 60.0, 0, 1), nan=0.0)
     s_path = np.clip(1 - np.asarray(e_path) / 0.20, 0, 1)
     s_path = np.where(np.isfinite(e_path), s_path, 0.0)
     comp = W["track"] + W["start"] * s_start + W["span"] * s_span + W["path"] * s_path
     return np.asarray(track_ok, float) * comp, dict(s_start=s_start, s_span=s_span, s_path=s_path)
 
 
-def score(pred, truth, L: dict, true_paths: dict, path_len: str = "full", allow_reflection=False,
+def score(pred, truth, L: dict, true_paths: dict, path_len: str = "six", allow_reflection=False,
           per_track=False):
     """pred/truth: DataFrames indexed by clip_id with track, fraction_start, fraction_end (+ x1..y6 in pred).
     true_paths[clip_id] = (six (6,2) true points, full trajectory (n,2)) in metres."""

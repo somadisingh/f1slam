@@ -13,7 +13,9 @@ under `/scratch/ss20288/f1/data`, never in this repo).
 | `src/metric.py` | Local re-implementation of the official metric |
 | `analysis/` | Dataset analysis (EDA passes 1–5, video inspection) |
 | `hpc/` | Slurm scripts (dataset download + sha256 check, environment build) |
-| `output/research/` | Literature research: shared brief (`CONTEXT.md`) and streams A–E |
+| `output/research/` | Literature research: shared brief (`CONTEXT.md`), streams A–E, plan review |
+| `splits/folds.csv` | Shared CV split: 1,908 laps, 5 group folds + frozen holdout (`fold = -1`) |
+| `PLAN.md` | Two-track solution plan (Track A appearance, Track B motion + geometry) |
 
 ## Reproduce the analysis
 
