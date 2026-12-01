@@ -13,6 +13,7 @@ circuits; candidates = the triple's 3 maps; scored with the official metric (tra
 Usage: env/bin/python -u -I src/geo_match.py <data_dir> <flow_train_dir> <flow_geo_dir> <clips.csv>
          <openset_dir> <out_dir>
 """
+import pickle
 import sys
 from multiprocessing import get_context
 from pathlib import Path
@@ -157,6 +158,7 @@ def main():
     with get_context("fork").Pool(20) as pool:
         res = dict(pool.imap_unordered(clip_job, jobs, chunksize=8))
     print(f"decoded {len(res)} clips", flush=True)
+    pickle.dump(res, open(OUT / "geo_res.pkl", "wb"))
     # ---- sim evaluation
     tel = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "t_s", "x_m", "y_m"])
     L = {t: G["L"][t] for t in TRACKS}
