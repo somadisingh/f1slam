@@ -261,6 +261,23 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - **Test run:** `preds/speed_ft` = loco sim speeds + the fine-tuned test npz (symlinks); `hpc/f1b_pr.sbatch` now takes `SD`. `drive_refine` with `YAW_LAG=0.15 TEST_SCALE=1.0` → `preds/drive_pr_ft_lag015/drive_test.csv`. Against v4h_ts's unseen rows: spans +1.7 % dutch, +1.5 % miami, +0.5 % são paulo (undoing the over-shrink); starts +3–4 m forward (lag fix). Then the stacker → `preds/unseen_stack/unseen_ft_lag015_a05.csv` → **v4k**.
 - Running: `f1slam-b7` is testing whether a truth-free statistic can pick each circuit's yaw lag (drive-fit LL, yaw vs placed-map heading-rate corr, apex lag), `analysis/lag_sel.py` → `preds/lag_sel`. If it ranks british / japanese low and the other four high, it'll send per-circuit lags for dutch / miami / são paulo.
 
+## 17. Seen circuits: where the path loss is (holdout decomposition) (2026-12-01)
+
+`analysis/path_decomp.py` (holdout rows `ho_rows_v4e.csv`, 2,174 clips, holdout audio from `preds/audio_speed_ho`): the six path points re-placed under true / predicted ends and true / estimated interior shape, s_path track-weighted:
+
+| ends | interior shape | s_path |
+|---|---|---|
+| predicted (v4e rows as they are) | audio, W = 0.7 | 0.930 |
+| **true** | audio | 0.930 |
+| **true** | median speed profile | 0.932 |
+| true | constant speed | 0.780 |
+| predicted | **true** | **0.958** |
+| true | true (map line at the true fractions) | 0.986 |
+
+- **The within-clip shape is the bottleneck, not the ends.** Perfect ends with our shape estimates gain nothing. Perfect shape with our ends gains +0.028 s_path (about +0.012 LB). The remaining 0.014 to 1.0 is lateral (the map line vs the car's line), which can't be fixed: each clip's telemetry xy is in its own frame.
+- **Frame alignment at the path times doesn't give a better shape** (`analysis/path_align_check.py` on `preds/align_seg2q`, holdout). Along-track |err| median: current 3.83 m, alignment 3.90–4.51 m (K = 1…20). Used alone, s_path is 0.904–0.915. Blended 25 % with the current points it's 0.9317 (+0.0014 s_path), which v4h's stacker already gets from the same features (v4i: no fold gain).
+- So with thumbnail alignment, A1 and audio all at about 4 m per point, the seen side is near its floor for these inputs. 0.95 public would need seen ≈ 0.96–0.97, i.e. about 2 m path-point errors: a better visual localiser (Track A), not more stacking.
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: nothing running.
