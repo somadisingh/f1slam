@@ -140,7 +140,7 @@ clips: zero-shot DPVO (MIT) and SEA-RAFT optical-flow yaw with a cockpit mask, c
 heading and distance; place the result on stream C's noise ladder (`output/research/C_scripts/`).
 *Deliverable:* `docs/motion_noise.md` with drift °/100 m and distance error %.
 **B2 — supervised speed + yaw-rate model (days 3–9).** Inputs: flow fields or frozen V-JEPA 2 (MIT) clip
-tokens, cockpit masked, per-clip horizon/roll normalisation (mounts differ). Targets: per-frame speed_mps and
+tokens, **plus the engine audio** (allowed; engine pitch ∝ RPM, gear changes → a direct speed cue), cockpit masked, per-clip horizon/roll normalisation (mounts differ). Targets: per-frame speed_mps and
 heading rate from telemetry; heteroscedastic loss; clip-distance head. Test on lap-grouped folds **and**
 leave-3-tracks-out (shortcut check: the model must not succeed by recognising the track).
 *Deliverable:* `preds/B2_motion/` (dist_m, d25…d75, x1…y6). *Accept (X3):* distance error ≤ 2 % on
