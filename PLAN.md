@@ -51,8 +51,8 @@ alone is not enough under this reading.
    drops near-straight windows; the alternative (test held out by position) is tested by X0.
 5. Video: H.264 Constrained Baseline, 1920×1080, 50 fps, ~10 Mb/s; **88 % of clips have n_samples − 1
    frames, 12 % have n_samples** (align frames to telemetry per clip). **AAC 48 kHz stereo audio** is
-   present (engine pitch ∝ RPM — a possible speed cue; competition data, but ask staff since the page says
-   "everything has to come out of the pixels"). PyAV decode: median 90 fps per weak CPU core.
+   present (engine pitch ∝ RPM — a speed cue). **Allowed** (user, 2026-12-01: the only rule is "no external
+   data; pretrained models, student-teacher and other training methods allowed"; audio is competition data). PyAV decode: median 90 fps per weak CPU core.
 6. Camera: **behind the driver's head** — cockpit, halo, steering wheel and helmet fill the lower ~55 % of the
    frame; the image rolls with the car; "F1 TV" logo top-right. **Mount height/pitch differs between
    weekends** (contact sheets `inspect/sheet_*.jpg` on HPC). Masks and horizon must be estimated per clip.
@@ -163,7 +163,7 @@ broad; select on folds, confirm once on the frozen holdout, then submit.
 | ID | Owner | Hypothesis | Kill / switch criterion |
 |---|---|---|---|
 | X0 | A | Holes = low-curvature windows dropped by the generator, so test positions avoid them | > 10 % of confident test positions in holes → motion+geometry must carry them |
-| X1 | P0 | Exact frame overlap test↔train is small (dataset cut by lap) | **Rejected: 10.3 % of test clips overlap train, 53.3 % overlap other test clips.** Train overlap → copy labels via frame offset (only with staff approval); test-test links → joint decoding (same lap, known fraction offset; no labels used) |
+| X1 | P0 | Exact frame overlap test↔train is small (dataset cut by lap) | **Rejected: 10.3 % of test clips overlap train, 53.3 % overlap other test clips.** Train overlap → copy labels via frame offset (allowed: competition data only); test-test links → joint decoding (same lap, known fraction offset; no labels used) |
 | X2 | A | A1 reaches seen-track ID ≥ 99 % and median start ≤ 10 m on folds | < 95 % → go straight to A3 |
 | X3 | B | B2 distance error ≤ 2 % on leave-tracks-out, better than the span from A1's fraction(t) | > 4 % → use A's span |
 | X4 | B | Unseen-circuit ID ≥ 80 % with real (B1) noise | < 60 % → clustering + joint assignment over test clips |
@@ -180,5 +180,7 @@ mount differences (per-clip normalisation); metric ambiguity (strict reading).
 ## 10. Open questions for the user / course staff
 
 1. Deadline? (sets the day numbers above)
-2. Is audio allowed as an input? Is exploiting exact footage shared between train and test allowed? (X1: it affects 10.3 % of test clips; test↔test linking, which uses no labels, affects 53.3 %.)
+2. ~~Audio / shared footage~~ — resolved 2026-12-01 (user): the only restriction is no external data, so audio is
+   allowed. By the same rule, copying labels to test clips that share exact frames with train (X1: 10.3 % of test)
+   and test↔test linking (53.3 %) use only competition data and are allowed.
 3. Metric: "true path length" — whole clip or 6-point polyline? Reflection allowed? Meaning of "track-weighed mean"?
