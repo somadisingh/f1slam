@@ -13,7 +13,8 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4d (built, not submitted) | v4c + audio-shaped path points on seen rows (`analysis/path_audio.py`, W=0.7); `output/sub/sub_v4d_pathaudio.csv`, md5 b2535566… | holdout seen +0.0051 (CI90 +0.0038…+0.0062) → est-LB ≈ +0.0044 over v4c |
 | v4e (built) | v4c + audio-shaped path points **and** start/end refit on seen rows (`FSFE=1 WF=0.5 W=0.7`); `output/sub/sub_v4e_pathaudio_ends.csv`, md5 67aa5161… | **gate passes**: folds est-LB +0.0069 over v4a (seen CI95 +0.0080…+0.0087), holdout +0.0059 → expected LB ≈ 0.912 |
 | v4f (built; superseded by v4g) | v4e + unseen rows from pseudo-label kNN refinement on top of the drives (`src/drive_refine.py`, `aud12_fit`, 2 rounds, w = 1); `output/sub/sub_v4f_unseen_pseudo.csv`, md5 9921eae8… | gate passes: folds est-LB +0.0078 over v4a (v4e +0.0069, unseen sim +0.0071 × 3/23); with test-like audio noise the unseen gain is +0.0143 (× 3/23 = +0.0019) → expected LB ≈ 0.913 |
-| **v4g (built, ready to submit; supersedes v4f)** | v4f + residual end stacker on seen rows (§13: alignment, median-speed-profile and audio-shape features; corrects fs, fe and the six path points) + 638 exact-footage test rows kept at their copied labels; `output/sub/sub_v4g_endstack.csv`, md5 10457633… | gate passes: folds seen +0.0067 (CI95 +0.0062…+0.0072) → est-LB +0.0058 over v4f; holdout +0.0066 → expected LB ≈ 0.919 |
+| v4g (built; superseded by v4h) | v4f + residual end stacker on seen rows (§13: alignment, median-speed-profile and audio-shape features; corrects fs, fe and the six path points) + 638 exact-footage test rows kept at their copied labels; `output/sub/sub_v4g_endstack.csv`, md5 10457633… | gate passes: folds seen +0.0067 (CI95 +0.0062…+0.0072) → est-LB +0.0058 over v4f; holdout +0.0066 → expected LB ≈ 0.919 |
+| **v4h (built, ready to submit; supersedes v4g)** | v4g's stacker with three frame-alignment runs (1 / 2 / 4 s windows) as features, tuned HGB, median speed profile without holdout laps; exact-footage rows kept; `output/sub/sub_v4h_endstack3.csv`, md5 3fb9b612… | gate passes: folds seen +0.0074 (CI95 +0.0068…+0.0080) → est-LB +0.0064 over v4f; holdout +0.0078 → expected LB ≈ 0.920 |
 
 Goal: 0.92 public.
 
@@ -204,7 +205,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
 - **Exact-footage test rows** (`src/overlap_detect.py`): v3's overlap branch copied train labels onto test clips that share footage with a train clip, so those rows are near-exact and later corrections should skip them. Median over three probe frames of the best thumbnail NCC against all train frames of the track: other-lap train pairs max 0.994 (1,200 checks), shared footage median 0.9997. Threshold 0.995 → 638 of 7,108 seen test rows (`preds/end_stack/overlap_detect.csv`). v4e's FSFE had moved them by a median 1.0 m (other rows 2.1 m); v4g keeps their v4c values.
 
-- **v4h** (stacker on three alignment runs, `SEG` = 2 / 1 / 4 s, HGB 600 iters lr 0.03 63 leaves, ends + path): folds +0.0074 seen (CI95 +0.0069…+0.0079) → est-LB +0.0064 over v4f; holdout +0.0078. Built as `preds/sub/sub_v4h_3align.csv` (md5 30492694…, exact-footage rows kept), not copied to `output/sub` yet.
+- **v4h** (stacker on three alignment runs, `SEG` = 2 / 1 / 4 s, HGB 600 iters lr 0.03 63 leaves, ends + path): folds +0.0074 seen (CI95 +0.0069…+0.0079) → est-LB +0.0064 over v4f; holdout +0.0078. Rerun with the median speed profile built without holdout laps: same numbers (+0.0074, CI95 +0.0068…+0.0080; holdout +0.0078). That clean run is the v4h file: `output/sub/sub_v4h_endstack3.csv`, md5 3fb9b612….
 - **Leak caught (path-point windows, `QPTS=1`):** the first run gave folds +0.0195 but holdout −0.0044. Cause: the new loop `for q in QS6` overwrote the query clip id `q`, so OOF queries no longer excluded their own lap. Holdout queries skip all holdout laps anyway, which is why only OOF looked too good. Fixed (`qf`, plus an assert that every OOF / holdout query id is found), leaky outputs moved to `preds/align_seg2q_LEAKY`, rerun as `preds/align_seg2q`. v4h doesn't use this run.
 - **Adversarial review** (3 lenses: leakage, train/test feature parity, scoring; each finding re-checked by a refuter): no material problem in v4g / v4h. Minor: the median speed profile included holdout laps (now excluded), exact-footage test rows must be kept at their copied labels at build time (done), and the holdout has been looked at for each variant (selection optimism ≈ 0.0001–0.0003).
 
@@ -215,5 +216,5 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
 ## Next
 
-1. Submit v4g (expected ≈ 0.919; v4f ≈ 0.913 is the fallback).
+1. Submit v4h (expected ≈ 0.920; v4g ≈ 0.919 and v4f ≈ 0.913 are fallbacks).
 2. Stack v4e's path/end refit on your Track A chain rows once they're shareable. That's the main route left to 0.92: the remaining seen loss is start/end.
