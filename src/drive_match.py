@@ -114,6 +114,20 @@ if _NL > 0 or _NC > 0:
             SPD[c] = SPD[c] * _lapf[str(_lap.get(c, c))] * (1 + _NC * _rng.standard_normal())
             _n += 1
     print(f"sim audio noise: lap sd {_NL}, clip sd {_NC}, seed {os.environ.get('NOISE_SEED', '0')} on {_n} clips", flush=True)
+# Test-only laps read long (f1slam-b7, docs/trackB_log.md): audio mean speed = 0.934 * true + 4.41 m/s on seen test
+# clips whose lap the model never heard (median +2.25 %). Sim: NOISE_BIAS (global, e.g. 0.0225) and / or NOISE_SHRINK
+# "a:b" (clip mean m -> a*m + b) on train clips. Test: TEST_SCALE multiplies every test clip's speed (e.g. 1/1.0225).
+_NB, _NS = float(os.environ.get("NOISE_BIAS", "0")), os.environ.get("NOISE_SHRINK", "")
+_TS = float(os.environ.get("TEST_SCALE", "1"))
+if _NB or _NS or _TS != 1:
+    _sa, _sb = (float(x) for x in _NS.split(":")) if _NS else (1.0, 0.0)
+    for c in sorted(SPD):
+        if c in tr.index:
+            m = max(SPD[c].mean(), 1.0)
+            SPD[c] = SPD[c] * (1 + _NB) * (_sa * m + _sb) / m
+        else:
+            SPD[c] = SPD[c] * _TS
+    print(f"audio bias: sim x(1+{_NB}), sim shrink '{_NS}', test x{_TS}", flush=True)
 
 
 def dist_fn(c):

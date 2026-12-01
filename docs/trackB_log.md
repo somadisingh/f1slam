@@ -209,6 +209,23 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - **Leak caught (path-point windows, `QPTS=1`):** the first run gave folds +0.0195 but holdout −0.0044. Cause: the new loop `for q in QS6` overwrote the query clip id `q`, so OOF queries no longer excluded their own lap. Holdout queries skip all holdout laps anyway, which is why only OOF looked too good. Fixed (`qf`, plus an assert that every OOF / holdout query id is found), leaky outputs moved to `preds/align_seg2q_LEAKY`, rerun as `preds/align_seg2q`. v4h doesn't use this run.
 - **Adversarial review** (3 lenses: leakage, train/test feature parity, scoring; each finding re-checked by a refuter): no material problem in v4g / v4h. Minor: the median speed profile included holdout laps (now excluded), exact-footage test rows must be kept at their copied labels at build time (done), and the holdout has been looked at for each variant (selection optimism ≈ 0.0001–0.0003).
 
+## 14. Test audio shift is per-lap (other session, `f1slam-b7`) (2026-12-01)
+
+- **Test-test chains** (`src/test_chains.py` on `work/thumbs_u8`): 2,317 exact-footage pairs link 3,609 of 7,108 seen test clips into 1,456 chains (`preds/test_chains/{pairs_test,chains_test}.csv`).
+- **Shift lives in laps the audio model never heard.** Seen test clips whose chain touches a train lap (exact footage, overlap score ≥ 0.995; 660 clips): audio / v4h span median 0.996 (IQR 0.978–1.017), holdout-like. Test-only laps (6,448 clips): median 1.0225 (IQR 0.990–1.066). v4h / A1 span median 0.998, and corr(v4h − A1, audio − A1) = 0.10, so the stacker doesn't follow the audio. The shift is in the audio.
+- **Shrinkage to the mean:** test-only laps give audio mean speed = 0.934·ref + 4.41 m/s (holdout: 0.985·ref + 0.57). Slow tracks read long (Monaco +6.7 %, Hungarian +5.1 %), fast ones short (Italian −3.3 %).
+- **Correction, leave-one-track-out, |audio − span| median on test-only seen clips:**
+
+  | correction | median | bias |
+  |---|---|---|
+  | raw | 15.9 m | +8.8 m |
+  | global ×1/1.0225 | 14.7 m | +0.1 m |
+  | per-frame affine | 15.5 m | – |
+
+  The rest is per-lap noise: within chains the log-ratio sd is 0.073, against 0.091 for chain means.
+- **For the unseen drives:** every unseen-circuit test clip is on a test-only lap, so its audio distances are probably about +2.2 % long. The sim can't show this (sim audio is train-lap audio), so `src/drive_match.py` now has `NOISE_BIAS` / `NOISE_SHRINK` (sim) and `TEST_SCALE` (test). Running sims: noisy sim + 2.25 % bias (`preds/drive_nz_bias`), noisy sim + the shrink model (`preds/drive_nz_shrink`); compare with the noisy sim without bias (0.8715 drive / 0.8858 refined).
+- Next on that side: fine-tune the audio model on test-only seen clips (pseudo-label = v4h span), validated leave-track-group-out.
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: alignment arrays `preds/align_seg1full`, `preds/align_seg4full` (1 s / 4 s windows) and `preds/align_seg2q` (2 s windows at the six path-point times too, `QPTS=1`); a queued stacker run on all three alignment runs (`preds/end_stack/sub_v4h_3align.csv`). Stacker HGB tuning (600 iters, lr 0.03, 63 leaves) only adds +0.0002.
