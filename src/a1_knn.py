@@ -15,6 +15,8 @@ import numpy as np
 import pandas as pd
 import torch
 
+DEV = "cuda" if torch.cuda.is_available() else "cpu"  # CPU fallback (float32) for smoke tests
+
 E, FOLDS = Path(sys.argv[1]), sys.argv[2]
 DESC = sys.argv[3] if len(sys.argv) > 3 else "emb"
 K = int(sys.argv[4]) if len(sys.argv) > 4 else 64
@@ -34,7 +36,9 @@ print(f"frames {len(X)}, dim {X.shape[1]}, K {K}; clips per fold {pd.Series(cfol
 nbr_track = np.full((len(X), K), -1, np.int16)
 nbr_frac = np.full((len(X), K), np.nan, np.float32)
 nbr_sim = np.zeros((len(X), K), np.float16)
-Xg = torch.from_numpy(X).cuda()
+Xg = torch.from_numpy(X).to(DEV)
+if DEV == "cpu":
+    Xg = Xg.float()
 for f in (0, 1, 2, 3, 4, -1, 99):
     q = np.where(ffold == f)[0]
     if f == 99:
@@ -45,10 +49,10 @@ for f in (0, 1, 2, 3, 4, -1, 99):
         db = np.where((ffold >= 0) & (ffold <= 4) & (ffold != f))[0]
     if not len(q):
         continue
-    DB = Xg[torch.from_numpy(db).cuda()]
+    DB = Xg[torch.from_numpy(db).to(DEV)]
     for b in range(0, len(q), 4096):  # 4096 x ~670k fp16 sims = 5.5 GB
         qq = q[b:b + 4096]
-        s, j = (Xg[torch.from_numpy(qq).cuda()] @ DB.T).topk(K, dim=1)
+        s, j = (Xg[torch.from_numpy(qq).to(DEV)] @ DB.T).topk(K, dim=1)
         j = db[j.cpu().numpy()]
         nbr_track[qq], nbr_frac[qq], nbr_sim[qq] = ftrack[j], ffrac[j], s.cpu().numpy().astype(np.float16)
     print(f"  fold {f}: {len(q)} queries vs {len(db)} db frames, {time.time() - t0:.0f}s", flush=True)

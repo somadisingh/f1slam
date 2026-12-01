@@ -17,6 +17,8 @@ import numpy as np
 import pandas as pd
 import torch
 
+DEV = "cuda" if torch.cuda.is_available() else "cpu"  # CPU fallback (float32) for smoke tests
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from submission import TRACKS  # noqa: E402
 
@@ -40,7 +42,7 @@ off = np.concatenate([[0], np.cumsum(lens)])
 assert len(set(ids)) == len(ids), "duplicate clips across parts"
 print(f"clips {len(ids)} (test {int(split.sum())}), sampled frames {len(fidx)}, {time.time() - t0:.0f}s", flush=True)
 
-X = torch.from_numpy(np.concatenate(sample).astype(np.float32)).cuda()
+X = torch.from_numpy(np.concatenate(sample).astype(np.float32)).to(DEV)
 del sample
 mu = X.mean(0, keepdim=True)
 C = (X - mu).T @ (X - mu) / len(X)
@@ -56,7 +58,7 @@ r = 0
 for p in parts:  # pass 2: project
     d = np.load(p)["desc"]
     for b in range(0, len(d), 65536):
-        y = (torch.from_numpy(d[b:b + 65536].astype(np.float32)).cuda() - mu) @ comp
+        y = (torch.from_numpy(d[b:b + 65536].astype(np.float32)).to(DEV) - mu) @ comp
         emb[r + b:r + b + len(y)] = torch.nn.functional.normalize(y, dim=-1).half().cpu().numpy()
     r += len(d)
 assert r == len(emb)

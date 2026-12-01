@@ -19,7 +19,7 @@ from submission import COLS, PATH_COLS, write  # noqa: E402
 A1, OVL, SAMPLE, OUT = sys.argv[1:5]
 COV_MIN = float(sys.argv[5]) if len(sys.argv) > 5 else 0.8
 smp = pd.read_csv(SAMPLE)
-a1 = pd.read_parquet(A1)
+a1 = pd.read_parquet(A1) if A1 != "none" else pd.DataFrame(columns=["track"])
 ov = pd.read_csv(OVL).set_index("clip_id")
 sub = pd.DataFrame(index=smp.clip_id)
 src = pd.Series("fallback", index=sub.index)
