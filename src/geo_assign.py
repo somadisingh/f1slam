@@ -52,7 +52,7 @@ def objective(assign, F, counts):
     for c, (target, tol) in counts.items():
         n = sum(F[f]["n"] for f, cc in assign.items() if cc == c)
         if abs(n - target) > tol:
-            obj -= 1e3 + abs(n - target)
+            obj -= 1e9 * (1 + abs(n - target))  # hard constraint
     return obj
 
 

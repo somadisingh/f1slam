@@ -156,6 +156,16 @@ the ~3k clips from São Paulo / Miami / Dutch are being forced onto look-alike s
 20/23 × 0.92 ≈ 0.80 until A4 (open-set rejection) + B4 (geometry) handle them.
 **Public LB (2026-12-01): 0.79866** — matches the prediction; implies seen-track test score ≈ 0.918 ≈ OOF 0.9226,
 so the lap-grouped OOF is a reliable proxy. Each unseen circuit solved is worth up to +0.043.
+**Unseen circuits (2026-12-01).** (1) Open-set: median top-1 MegaLoc similarity < 0.49 flags a clip as unseen
+(simulated hidden circuits: recall 100 %, seen kept 99.95 %); **3,332 test clips flagged**, clean gap at 0.50–0.55.
+(2) Grouping: place recognition among flagged clips → 19 pure fragments (100 % purity in simulation; circuits
+split at uncovered straights). (3) Motion: classical phase-correlation yaw failed (corr ≤ 0.39); a learned
+HistGB regressor on 9×16 Farneback flow grids gives yaw-rate corr 0.855 leave-circuits-out (speed weak, R² 0.53).
+(4) Physics speed-from-map: LOCO median 4.4 % error. (5) Geometry HMM (yaw ≈ curvature × physics speed) per clip,
+pooled per fragment, constrained assignment (no two fragments on one stretch; São Paulo = 1,747 clips):
+simulated hidden triples score **0.693 / 0.693** (circuit acc 0.91 / 0.86, start err ~20 m).
+Test assignment: São Paulo 1,780, Miami 1,183, Dutch 369. **Gate: est-LB 0.80 → 0.893 (+0.093); passes.**
+Submission v2: `preds/sub/sub_v2_a1_overlap_geo.csv` (A1 6,626 + overlap 482 + geometry 3,332).
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.

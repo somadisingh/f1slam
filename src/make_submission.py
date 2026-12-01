@@ -2,10 +2,11 @@
 
 Priority per test clip:
   1. overlap branch (exact shared footage with train), if coverage >= COV_MIN  [src/overlap_labels.py]
+  1b. geometry map-matching for clips flagged as unseen circuits (optional 6th arg)  [src/geo_assign.py]
   2. A1 appearance localiser (MegaLoc kNN + HMM)                              [src/a1_hmm.py, test.parquet]
   3. fallback for clips A1 could not place: the most common test track by A1 and the lap midpoint, straight path
 Prints where each row came from. Usage:
-  python -I src/make_submission.py <a1_test.parquet> <overlap_test.csv> <sample_submission.csv> <out.csv> [cov_min]
+  python -I src/make_submission.py <a1_test.parquet> <overlap_test.csv> <sample_submission.csv> <out.csv> [cov_min] [geo_test.csv]
 """
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ from submission import COLS, PATH_COLS, write  # noqa: E402
 
 A1, OVL, SAMPLE, OUT = sys.argv[1:5]
 COV_MIN = float(sys.argv[5]) if len(sys.argv) > 5 else 0.8
+GEO = sys.argv[6] if len(sys.argv) > 6 else None
 smp = pd.read_csv(SAMPLE)
 a1 = pd.read_parquet(A1) if A1 != "none" else pd.DataFrame(columns=["track"])
 ov = pd.read_csv(OVL).set_index("clip_id")
@@ -31,6 +33,12 @@ use = ov.index[(ov.coverage >= COV_MIN)].intersection(sub.index)
 for c in COLS[1:]:
     sub.loc[use, c] = ov.loc[use, c]
 src[use] = "overlap"
+if GEO:
+    geo = pd.read_csv(GEO).set_index("clip_id")
+    g_use = geo.index.intersection(sub.index).difference(use)
+    for c in COLS[1:]:
+        sub.loc[g_use, c] = geo.loc[g_use, c]
+    src[g_use] = "geometry"
 miss = sub.track.isna()
 if miss.any():
     top = sub.track.value_counts().index[0] if sub.track.notna().any() else "2025_las_vegas"
