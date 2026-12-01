@@ -110,6 +110,13 @@ SEA-RAFT, V-JEPA 2); DINOv3 / SuperPoint custom; MASt3R, VGGT, π3, CUT3R non-co
 - Track B additionally: `dist_m`, `dist_sd_m`, `d25 … d75` (cumulative distance fraction at the 6 times),
   `x1 … y6` (motion-only path), `turn_deg` (total |Δheading|).
 
+**Submission gate (user rule, 2026-12-01).** A new Kaggle submission is made only when a change gains
+**≥ +0.005 in estimated LB** = (20 × OOF track-weighted seen score + 3 × simulated unseen score) / 23, with the
+lap-bootstrap 95 % CI > 0 on the folds, **and ≥ +0.003 on the frozen holdout** (same formula). Unseen-circuit
+scores come from leave-3-circuits-out simulation on train circuits. Rationale: fold SE ≈ 0.0006, so 0.005 is ~5×
+noise; the est-LB formula reproduced the first LB (0.80 predicted vs 0.79866). Every holdout look is logged in
+`docs/holdout_log.md` and only made after the fold gate passes.
+
 **Validation rules (both tracks).** Score on the 5 folds with the 6-point scorer; report mean ± SE where the
 bootstrap resamples **laps** (not clips). A change is adopted only if it gains ≥ 0.005 with the lap-bootstrap
 95 % CI above 0. Open-set work also reports leave-3-seen-tracks-out folds. The frozen holdout is touched once
