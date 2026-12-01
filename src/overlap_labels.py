@@ -5,7 +5,8 @@ Links: same-footage pairs from work/overlap/overlap_pairs.csv (mad <= 1, >= 25 a
 For a target clip X, a BFS over links (through train or test clips, up to MAX_HOPS) gives every reachable train
 clip T with a composed offset O (X frame t <-> T frame t + O). Each anchor fixes X's lap position on the frames it
 covers: pos(t) = L * track_fraction_T[t + O]. Anchors are averaged per frame; frames not covered are extrapolated
-linearly from the nearest EDGE covered frames (constant speed). Then
+by integrating the track's median speed profile, scaled to the speed observed over the EDGE frames at the
+boundary. Then
   fraction_start = pos(0) / L, fraction_end = pos(n_frames) / L (T = n_frames / 50 s), six points = map xy at
   pos(q * n_frames), q = 0.25 ... 0.75.
 Validation: every train clip that has a link is re-predicted with its own labels hidden (anchors = its linked
@@ -23,7 +24,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from metric import score  # noqa: E402
-from submission import TRACKS  # noqa: E402
+from submission import TRACKS, track_csv  # noqa: E402
 
 MAD, MIN_OVL, MAX_HOPS, EDGE = 1.0, 25, 4, 25
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
@@ -41,7 +42,7 @@ def main():
     ftel = {c: g.track_fraction.to_numpy() for c, g in tel.groupby("clip_id", sort=False)}
     maps = {}
     for t in TRACKS:
-        m = pd.read_csv(DATA / "tracks" / f"{t}.csv")
+        m = pd.read_csv(track_csv(DATA, t))
         xy = m[["x_m", "y_m"]].to_numpy()
         maps[t] = (m.fraction.to_numpy(), xy, np.linalg.norm(np.diff(xy, axis=0), axis=1).sum())
     # median speed profile per track over 5 m bins (holes interpolated) for extrapolation beyond anchors
@@ -93,6 +94,8 @@ def main():
         pos = np.full(n + 1, np.nan)
         pos[cov] = acc[cov] / cnt[cov]
         ct = t[cov]
+        if len(ct) == 0:  # anchors' telemetry does not reach any of x's frames
+            return None
         # extrapolation beyond the covered range: integrate the track's median speed profile, scaled by the
         # ratio of the observed speed to the profile speed over the EDGE frames next to the boundary
         v = prof[track]

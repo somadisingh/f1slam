@@ -23,6 +23,16 @@ TRACKS = [
     "2025_qatar", "2025_singapore", "2025_spanish", "2025_são_paulo", "2025_united_states",
 ]
 TRACKS = [unicodedata.normalize("NFC", t) for t in TRACKS]
+def track_csv(data_dir, track: str):
+    """Path of tracks/<track>.csv whatever Unicode form the filesystem stored (HPC: NFD 'são_paulo')."""
+    from pathlib import Path
+    d = Path(data_dir) / "tracks"
+    for p in d.glob("*.csv"):
+        if unicodedata.normalize("NFC", p.stem) == unicodedata.normalize("NFC", track):
+            return p
+    raise FileNotFoundError(f"no map for {track} in {d}")
+
+
 PATH_COLS = [c for k in range(1, 7) for c in (f"x{k}", f"y{k}")]
 COLS = ["clip_id", "track", "fraction_start", "fraction_end"] + PATH_COLS
 

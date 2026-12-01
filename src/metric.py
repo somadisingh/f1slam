@@ -5,13 +5,13 @@ s_start = max(0, 1 - L*|fs_p - fs_t| / 100)
 s_span  = max(0, 1 - L*|(fe_p-fs_p) - (fe_t-fs_t)| / 60)
 s_path  = max(0, 1 - e_path/0.20), e_path = RMSE(sim-fitted pred, true) / max(true path length, 5)
 
-Open points (not specified on the page, flagged):
- - "true path length": we default to the STRICTER reading, the polyline through the 6 true points
-   (`path_len="six"`); `path_len="full"` uses the whole clip trajectory. The organiser baseline's 8.5 % path
-   error matches a straight line under the 6-point reading (7.9 %), weak evidence for it (review v1).
+Confirmed by the organiser (2026-12-01, project PDF + clarification):
+ - true path length = sum of the 5 straight distances between the 6 true points, floored at 5 m (`path_len="six"`);
+ - no reflection: proper rotation (det +1), uniform scale, translation;
+ - leaderboard = TRACK-WEIGHTED mean: mean clip score per true track, then the plain mean of the track means
+   (each of the 23 test tracks weighs 1/23). `per_track=True` is the default.
+Other:
  - NaN / inf in the six points -> path component 0 (as on the Kaggle page); start/end NaN -> treated as 0 score.
- - reflection in the similarity fit: default disallowed (proper rotation), `allow_reflection=True` to test.
- - "track-weighed mean": implemented as a plain mean over clips; `per_track=True` averages per true track.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def clip_scores(track_ok, e_start_m, e_span_m, e_path):
 
 
 def score(pred, truth, L: dict, true_paths: dict, path_len: str = "six", allow_reflection=False,
-          per_track=False):
+          per_track=True):
     """pred/truth: DataFrames indexed by clip_id with track, fraction_start, fraction_end (+ x1..y6 in pred).
     true_paths[clip_id] = (six (6,2) true points, full trajectory (n,2)) in metres."""
     import pandas as pd

@@ -18,9 +18,15 @@ joint phase. Provenance tags: **[measured]** our runs, **[lit]** a cited paper i
 s_span = 1 − e_span/60 m, s_path = 1 − (Procrustes RMSE / true path length)/0.20, all floored at 0.
 A wrong track zeroes the clip. Local copy: `src/metric.py` (reproduces the page's worked examples).
 
-**Path-length reading.** The page does not say whether "true path length" is the whole clip or the polyline
-through the 6 points. We optimise the **stricter 6-point reading** (scorer default). The organiser baseline's
-8.5 % path error equals a straight line under the 6-point reading (7.9 %) — weak evidence for it [inferred].
+**Confirmed by the organiser (2026-12-01, `CV_Project_5.pdf` Q3 + clarification).** True path length = sum of
+the 5 straight distances between the 6 true points, floored at 5 m. No reflection (proper rotation, uniform scale,
+translation). **Leaderboard = track-weighted mean**: mean clip score per test track, then the plain mean of the
+23 track means. São Paulo (1,747 test clips, no training video) and Bahrain (137) each weigh 1/23, so the three
+test-only circuits are **3/23 ≈ 13 % of the score** and each seen track is ≈ 4.3 %; optimise per-track mean, not
+clip accuracy. `src/metric.py` now defaults to `per_track=True`.
+**Deadlines.** Kaggle closes **9 Dec 2026, 11:59 pm**; Q3 report (Overleaf template) + code ZIP due 16 Dec.
+Points: 25 private LB, 5 report/code, +5 one-time for reaching #1 at any point. Rules: no external data;
+pretrained models allowed but must be declared with a link and their training data.
 
 **Error budget, track correct, 2,000 train clips, 6-point reading** [measured, `analysis/eda5_budget.py` + review re-run]
 
@@ -58,6 +64,11 @@ alone is not enough under this reading.
    weekends** (contact sheets `inspect/sheet_*.jpg` on HPC). Masks and horizon must be estimated per clip.
 7. Speed at the same lap position varies 8 % (median) between laps — qualifying laps still differ.
 8. **Shared footage** (X1, exact frames, 0 false positives on 989,895 different-lap train pairs): 10.3 % of test clips contain frames that also appear in a train clip, and 53.3 % contain frames shared with another test clip (median 275 shared frames ≈ 5.5 s). So test clips come from partly the same laps as train, and test clips chain into laps of their own. A linked pair has the same track and a start-fraction difference fixed by the frame offset, which fusion can enforce jointly.
+   **Overlap branch (done, `src/overlap_labels.py`, `preds/overlap/test_overlap_labels.csv`):** BFS over the
+   links to train anchors, exact positions on covered frames, speed-profile extrapolation elsewhere. Labels-hidden
+   check on 9,040 linked train clips: 0.878 (≥ 80 % covered: 0.98–0.99; < 50 %: 0.76). Test: 1,075 clips labelled,
+   0 track conflicts, median coverage 0.68 (414 clips ≥ 95 %). Fusion: trust it where coverage ≥ 0.8; below that,
+   feed the exact covered frames to the A1 HMM as hard emissions.
 
 ## 3. Literature per sub-problem (corrected provenance)
 
@@ -179,8 +190,8 @@ mount differences (per-clip normalisation); metric ambiguity (strict reading).
 
 ## 10. Open questions for the user / course staff
 
-1. Deadline? (sets the day numbers above)
+1. ~~Deadline~~ — Kaggle closes 9 Dec 2026 11:59 pm; report + code 16 Dec.
 2. ~~Audio / shared footage~~ — resolved 2026-12-01 (user): the only restriction is no external data, so audio is
    allowed. By the same rule, copying labels to test clips that share exact frames with train (X1: 10.3 % of test)
    and test↔test linking (53.3 %) use only competition data and are allowed.
-3. Metric: "true path length" — whole clip or 6-point polyline? Reflection allowed? Meaning of "track-weighed mean"?
+3. ~~Metric ambiguities~~ — resolved (section 1): 6-point length, no reflection, track-weighted mean.

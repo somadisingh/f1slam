@@ -22,7 +22,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from metric import score  # noqa: E402
-from submission import TRACKS, write  # noqa: E402
+from submission import TRACKS, track_csv, write  # noqa: E402
 
 P = dict(BIN=5.0, BETA=50.0, SIG=1.5, EPS=0.1, CV=0.12, S0=0.6, TEMP=1.0, MIN_MASS=0.02, MAX_TRACKS=4)
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
@@ -32,7 +32,7 @@ G = {}  # globals shared with workers (fork)
 def load_maps(data):
     maps = {}
     for t in TRACKS:
-        m = pd.read_csv(data / "tracks" / f"{t}.csv")
+        m = pd.read_csv(track_csv(data, t))
         xy = m[["x_m", "y_m"]].to_numpy()
         L = np.linalg.norm(np.diff(xy, axis=0), axis=1).sum()
         maps[t] = (m.fraction.to_numpy(), xy, L)
