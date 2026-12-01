@@ -22,6 +22,7 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 STEP, W, H, BAND, PART, BATCH = 10, 644, 362, 168, 400, 128
+STALE = 900  # s; a part takes ~2 min on one A100
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 
@@ -59,23 +60,37 @@ def main():
     k, n, workers = int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
     max_clips = int(sys.argv[6]) if len(sys.argv) > 6 else None
     OUT.mkdir(parents=True, exist_ok=True)
-    clips = sorted([(0, p) for p in (D / "train").glob("*.mp4")] + [(1, p) for p in (D / "validation").glob("*.mp4")],
-                   key=lambda x: x[1].name)[k::n][:max_clips]
-    split_of = {p.stem: s for s, p in clips}
-    parts = [clips[j:j + PART] for j in range(0, len(clips), PART)]
+    allclips = sorted([(0, p) for p in (D / "train").glob("*.mp4")] + [(1, p) for p in (D / "validation").glob("*.mp4")],
+                      key=lambda x: x[1].name)
+    # ALL=1: work-queue mode -- loop over every shard starting at k (k, k+1, ... mod n); a part is claimed with an
+    # O_EXCL lock file so concurrent jobs on other nodes take different parts; claims older than STALE s are ignored
+    shards = [(k + i) % n for i in range(n)] if os.environ.get("ALL") == "1" else [k]
     torch.backends.cuda.matmul.allow_tf32 = True
     dev = "cuda"
     model = torch.hub.load(str(Path(torch.hub.get_dir()) / "gmberton_MegaLoc_main"), "get_trained_model",
                            source="local").eval().to(dev).to(memory_format=torch.channels_last)
     mean, std = MEAN.to(dev), STD.to(dev)
-    print(f"shard {k}/{n}: {len(clips)} clips in {len(parts)} parts, {workers} decode workers", flush=True)
     t0, nf_total = time.time(), 0
-    order = range(len(parts) - 1, -1, -1) if os.environ.get("REVERSE") == "1" else range(len(parts))
-    for j in order:  # REVERSE=1: a backup job on another node works from the end; parts already on disk are skipped
-        part = parts[j]
-        fn = OUT / f"shard{k}_part{j:03d}.npz"
+    tasks = []
+    for kk in shards:
+        clips = allclips[kk::n][:max_clips]
+        parts = [clips[j:j + PART] for j in range(0, len(clips), PART)]
+        order = range(len(parts) - 1, -1, -1) if os.environ.get("REVERSE") == "1" else range(len(parts))
+        tasks += [(kk, j, len(parts), parts[j]) for j in order]
+    print(f"shards {shards}: {len(tasks)} parts, {workers} decode workers", flush=True)
+    for kk, j, nparts, part in tasks:
+        split_of = {p.stem: s for s, p in part}
+        fn = OUT / f"shard{kk}_part{j:03d}.npz"
         if fn.exists():
             continue
+        lock = OUT / f".lock_shard{kk}_part{j:03d}"
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.close(fd)
+        except FileExistsError:
+            if time.time() - lock.stat().st_mtime < STALE:
+                continue  # another job is on it
+            lock.touch()
         dl = DataLoader(Clips([p for _, p in part]), batch_size=None, num_workers=workers, prefetch_factor=4,
                         collate_fn=_ident,
                         persistent_workers=False)
@@ -98,16 +113,17 @@ def main():
             fidx.append(idx)
             descs.append(torch.cat(dsc).numpy() if dsc else np.zeros((0, 8448), np.float16))
             clss.append(torch.cat(cl).numpy() if cl else np.zeros((0, 768), np.float16))
-        tmp = OUT / f".shard{k}_part{j:03d}.{os.getpid()}.npz"
+        tmp = OUT / f".shard{kk}_part{j:03d}.{os.getpid()}.npz"
         np.savez(tmp, clip_ids=np.array(ids), split=np.array([split_of[c] for c in ids], np.int8),
                  n_frames=np.array(nfr, np.int32), offsets=np.array(offs, np.int64), frame_idx=np.concatenate(fidx),
                  desc=np.concatenate(descs), cls=np.concatenate(clss))
         os.replace(tmp, fn)  # atomic: a concurrent job never sees a half-written part
+        lock.unlink(missing_ok=True)
         nf_total += sum(nfr)
         el = time.time() - t0
-        print(f"  part {j + 1}/{len(parts)} saved: {offs[-1]} sampled frames; {nf_total / el:.0f} decoded frames/s; "
+        print(f"  shard {kk} part {j + 1}/{nparts} saved: {offs[-1]} sampled frames; {nf_total / el:.0f} decoded frames/s; "
               f"{el / 60:.1f} min", flush=True)
-    print(f"done shard {k} in {(time.time() - t0) / 60:.1f} min", flush=True)
+    print(f"done (shards {shards}) in {(time.time() - t0) / 60:.1f} min", flush=True)
 
 
 if __name__ == "__main__":
