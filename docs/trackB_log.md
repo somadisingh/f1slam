@@ -318,7 +318,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 ## Running now (claims, so we don't duplicate)
 
 - Mine: nothing running.
-- `f1slam-b7` (other session): free. Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
+- `f1slam-b7` (other session): seen path shape via the audio target. On holdout with true ends, integrating telemetry `speed_mps` gives s_path 0.939, while xy displacement gives 0.986, and our audio shape errors track speed_mps's deviation from xy (corr 0.69). Retraining `src/audio_speed.py` with `TARGET=xy` into `preds/audio_xy/` (jobs `f1x_*`). Baselines to beat (holdout s_path): audio_lin 0.9297 / audio_rate 0.9357 with true ends, 0.9287 / 0.9318 with predicted ends. Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
