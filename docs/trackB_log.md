@@ -11,7 +11,8 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4b | v4a + seen span blended with audio distance (w = 0.6) | 0.90392 (worse, reverted) |
 | v4c (built, not submitted) | v4a + per-clip refinement in drives (`REFINE=1 R_SD=15`); `output/sub/sub_v4c_drive_refine.csv`, md5 74f0efb8… | gate: folds +0.0006, holdout +0.0009 (below the +0.005 gate) |
 | v4d (built, not submitted) | v4c + audio-shaped path points on seen rows (`analysis/path_audio.py`, W=0.7); `output/sub/sub_v4d_pathaudio.csv`, md5 b2535566… | holdout seen +0.0051 (CI90 +0.0038…+0.0062) → est-LB ≈ +0.0044 over v4c |
-| **v4e (built, ready to submit)** | v4c + audio-shaped path points **and** start/end refit on seen rows (`FSFE=1 WF=0.5 W=0.7`); `output/sub/sub_v4e_pathaudio_ends.csv`, md5 67aa5161… | **gate passes**: folds est-LB +0.0069 over v4a (seen CI95 +0.0080…+0.0087), holdout +0.0059 → expected LB ≈ 0.912 |
+| v4e (built) | v4c + audio-shaped path points **and** start/end refit on seen rows (`FSFE=1 WF=0.5 W=0.7`); `output/sub/sub_v4e_pathaudio_ends.csv`, md5 67aa5161… | **gate passes**: folds est-LB +0.0069 over v4a (seen CI95 +0.0080…+0.0087), holdout +0.0059 → expected LB ≈ 0.912 |
+| **v4f (built, ready to submit; supersedes v4e)** | v4e + unseen rows from pseudo-label kNN refinement on top of the drives (`src/drive_refine.py`, `aud12_fit`, 2 rounds, w = 1); `output/sub/sub_v4f_unseen_pseudo.csv`, md5 9921eae8… | gate passes: folds est-LB +0.0078 over v4a (v4e +0.0069, unseen sim +0.0071 × 3/23); with test-like audio noise the unseen gain is +0.0143 (× 3/23 = +0.0019) → expected LB ≈ 0.913 |
 
 Goal: 0.92 public.
 
@@ -109,13 +110,44 @@ Sim = the two leave-3-circuits-out triples. Track-weighted score over the 6 circ
 - **Why test audio is off (checked, not a decode bug):** 150 train vs 150 test videos have identical container metadata (Lavf63.1.102, 50 fps, AAC 48 kHz stereo, audio/video duration ratio 1.0008 in both). On test seen clips the implied per-clip audio distance error is sd 16.3 m vs 9.7 m on holdout, and the audio/A1 span ratio varies by track (Italian 0.967 … Monaco 1.067). So test audio is noisier as well as biased, probably different cars/drivers than train. Shape-only uses (path points, v4e) are fine; raw audio distances on seen rows are not.
 - **Stacking with your chains (Track A):** the gain was measured on REFINE=0 Viterbi paths, the same kind your chain decoding outputs, so `path_audio.py build` with `FSFE=1 WF=0.5 W=0.7` should stack on chain rows. I can't read `/scratch/ss20288` (permission denied); if you drop your chain-decoded seen rows (clip_id, track, fraction_start, fraction_end, x1..y6) somewhere readable, I'll build and gate the stack.
 
+## 8. Unseen circuits: pseudo-label refinement on top of the drives → v4f (2026-12-01, day)
+
+- **Method** (`src/drive_refine.py`, `hpc/f1b_pr.sbatch`): start from the drive placements (`REFINE=1 R_SD=15`, circuit fixed). Every 5 fps frame of every clip gets a pseudo lap position from its clip's trajectory. Each clip is then re-localised by kNN (K = 32) among the *other* clips' frames of the same circuit, decoded by Viterbi over 5 m bins in a frame rotated away from the lap seam. Speed prior = the clip's own audio distance (CV 0.12). Positions come from a robust fit pos = a + s·D(t) on the audio distance shape (fs/fe from the fit, f25…f75 = 0.7·fit + 0.3·Viterbi). Two rounds. Same idea as `src/pseudo_refine.py` (your v3 step), now on the drive output.
+- **Sim** (both triples, LOCO audio, yaw model without the triple's circuits; independently checked for leakage and scoring bugs):
+
+  | variant (2 rounds, w = 1) | sim | s_start | s_span | s_path | e_start / e_span med |
+  |---|---|---|---|---|---|
+  | drive baseline (v4c rows) | 0.8846 | 0.853 | 0.798 | 0.904 | 12.0 / 9.5 m |
+  | map speed prior, Viterbi positions | 0.8798 | 0.850 | 0.807 | 0.893 | 13.3 / 9.5 m |
+  | map speed prior, audio-shape fit | 0.8908 | 0.860 | 0.821 | 0.906 | 11.5 / 8.6 m |
+  | **audio prior CV 0.12, audio-shape fit** | **0.8920** | 0.865 | 0.823 | 0.905 | 11.0 / 8.5 m |
+
+  Raw Viterbi positions don't help; the gain comes from the audio-shape fit plus the second round. Blending 50/50 with the drive helps the Viterbi variants only. Capping large moves (40–200 m; clips moving further keep their drive row) changes nothing (≤ −0.0005), so no cap.
+- **Test-like audio noise in the sim** (new env `NOISE_LAP` / `NOISE_CLIP` in `src/drive_match.py`: speeds × (1 + e_lap)(1 + e_clip); lap sd 2 %, clip sd 3 %, about what seen test clips show):
+
+  | | clean sim | noisy sim |
+  |---|---|---|
+  | v4a drive (`REFINE=0`) | 0.8799 | 0.8590 |
+  | v4c drive (`REFINE=1 R_SD=15`) | 0.8846 | 0.8715 |
+  | v4c + `R_SB=0.04` (looser per-clip scale prior) | – | 0.8708 |
+  | wider drive scale grid ±6 % | 0.8722 | 0.8660 |
+  | v4c + pseudo-refine | **0.8917** | **0.8858** |
+  | v4a + pseudo-refine | – | 0.8775 |
+
+  Audio noise costs v4a 0.021 in sim, which may explain part of the gap between unseen test (≈ 0.83 implied by LB) and sim (0.88). Pseudo-refine is worth twice as much under noise (+0.014 vs +0.007). Looser scale priors and wider grids don't help.
+- **Test** (`preds/drive_pr_cap/drive_test.csv`): 3,332 rows, no circuit changes (São Paulo 1,750, Miami 1,139, Dutch 443), start moves median 3.7 m, p90 12.7 m, 7 clips > 100 m. Two identical runs differ by > 0.5 m on 2,179 clips (median 1.5 m; parallel decoding is not bit-deterministic). Sim scores agree (0.8920 vs 0.8917).
+- **v4f** = v4e seen rows + these unseen rows. Validator OK apart from 8 wrap-around rows (end < start; pre-existing kind).
+
+## 9. Ceiling check: better audio speed won't help seen paths much
+
+Fold check with *telemetry* speed in place of audio (oracle, `preds/f1b_oracle/speed_tel.npz`): seen OOF 0.9329–0.9332 vs 0.9309 with audio (v4e). So a perfect speed model is worth ≤ +0.002 LB on seen rows. What's left on seen rows is A1's start/end (Track A). A quick harmonic-pitch probe also locks onto 60–100 Hz noise (16 % octave jumps), so hand-built pitch features need more work than they're worth. Dropped.
+
 ## Running now (claims, so we don't duplicate)
 
-- Track B, this session: unseen pseudo-label kNN refinement on top of drive matching (Slurm jobs `f1b_pr_*`, outputs `/scratch/pa2753/f1/preds/drive_pr*/`).
+- Nothing of mine is running. Other session on this machine (`f1slam-b7`): seen-clip flow extraction, job `f1a_flow` → `/scratch/pa2753/f1/work/flow_seen/`.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
 
-1. Submit v4e (expected ≈ 0.912).
-2. Unseen: pseudo-refine on drives (running); stack into v4f if the sim gains ≥ +0.003.
-3. Stack v4e's path/end refit on Track A chain rows once they're shareable.
+1. Submit v4f (expected ≈ 0.913).
+2. Stack v4e's path/end refit on your Track A chain rows once they're shareable. That's the main route left to 0.92: the remaining seen loss is start/end.

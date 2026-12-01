@@ -100,6 +100,20 @@ for name in ("speed_loco0.npz", "speed_loco1.npz", "test_speed.npz"):
         v = z["speed"][z["offsets"][i]:z["offsets"][i + 1]].astype(np.float64)
         SPD[c] = v
 print(f"audio speeds for {len(SPD)} clips", flush=True)
+# Test-like audio noise for the simulation (train clips only): test audio distances look noisier than the LOCO sim audio
+# (seen test clips: per-track audio/A1 span medians spread ~2 %, per-clip robust sd ~16 m vs ~10 m on holdout), so the
+# sim can be rerun with speed x (1 + e_lap) x (1 + e_clip), e ~ N(0, NOISE_LAP / NOISE_CLIP), laps from splits/folds.csv.
+_NL, _NC = float(os.environ.get("NOISE_LAP", "0")), float(os.environ.get("NOISE_CLIP", "0"))
+if _NL > 0 or _NC > 0:
+    _rng = np.random.default_rng(int(os.environ.get("NOISE_SEED", "0")))
+    _lap = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id").lap_id
+    _lapf = {l: 1 + _NL * _rng.standard_normal() for l in sorted(_lap.astype(str).unique())}
+    _n = 0
+    for c in sorted(SPD):
+        if c in tr.index:
+            SPD[c] = SPD[c] * _lapf[str(_lap.get(c, c))] * (1 + _NC * _rng.standard_normal())
+            _n += 1
+    print(f"sim audio noise: lap sd {_NL}, clip sd {_NC}, seed {os.environ.get('NOISE_SEED', '0')} on {_n} clips", flush=True)
 
 
 def dist_fn(c):
