@@ -57,6 +57,12 @@ Separate from your `src/audio_feats.py` / `src/speed_reg.py`; renamed to avoid t
 - `hpc/race_submit.sh cpu|gpu <sbatch>`: submits the same job under all 5 Torch accounts. The first to start wins and the rest are cancelled (`hpc/race_run.sh`).
 - Sbatch files: `hpc/drive_match.sbatch` (MODE=sim|test), `hpc/audio_*.sbatch`, `hpc/stitch_probe.sbatch`.
 
+## 5. In progress
+
+- **Per-drive scales on test** (v4a run): the fitted scales are spread over the whole 0.97–1.03 grid. 8 of 21 drives sit at the edge, and they don't cluster at the ≈0.983 that a uniform +1.7 % audio bias would give. Both of these runs use `src/drive_match.py` with the scale grid set by env `SCALE_RANGE` / `SCALE_STEP`:
+  - **Wider grid:** ±6 % in 0.5 % steps, `preds/drive_wide`.
+  - **Valid holdout look:** LOCO audio now covers holdout laps (`preds/audio_speed_ho`); sim re-run in `preds/drive_ho`.
+
 ## Next
 
 1. Check the per-drive fitted scales on test (does the +1.7 % audio bias get absorbed?).

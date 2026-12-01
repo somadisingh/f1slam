@@ -37,7 +37,8 @@ K, SIM, MINM, MAD_MAX, RES_MAX = 10, float(os.environ.get("SIM", 0.80)), 3, 15.0
 SIG = float(os.environ.get("SIG", 0.18))
 MINC = int(os.environ.get("MINC", 3))
 KAPPA = float(os.environ.get("KAPPA", 0.995))  # driven distance -> racing-line metres
-SCALES = np.array([0.97, 0.98, 0.99, 1.0, 1.01, 1.02, 1.03])
+_SR = float(os.environ.get("SCALE_RANGE", "0.03")); _SS = float(os.environ.get("SCALE_STEP", "0.01"))
+SCALES = np.round(np.arange(1 - _SR, 1 + _SR + 1e-9, _SS), 4)
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 UNSEEN = ["2025_dutch", "2025_miami", "2025_são_paulo"]
 TRIPLES = [("2025_hungarian", "2025_singapore", "2025_british"), ("2025_japanese", "2025_canadian", "2025_bahrain")]
