@@ -178,7 +178,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   | windows of 4 s (`SEG=4`), K=5, 50/50 | 3.38 / 4.72 | 3.81 / 5.34 | 6.02 / 7.95 | 7.21 / 8.60 |
 
   The audio shape error over a whole clip breaks the rigid fit, so `SEG` fits the first and last 2 s separately (own offset and local scale, laps ranked per window). (Earlier "outlier" means in the 50/50 blend were an eval bug: averaging fractions across the lap seam.)
-- Full 60-task run with `SEG=2 QSTEP=2` → `preds/align_seg2full` (running). Next: `analysis/align_eval.py` screen, then FSFE + the end stacker (§13) on top, then gate.
+- Full 60-task run with `SEG=2 QSTEP=2` → `preds/align_seg2full` (13,066 OOF + 2,174 holdout + test seen clips, all aligned; top-lap affinity median 0.91). Screen (`analysis/align_eval.py screen`, start/span part of the metric vs A1 ends): best K=5, w=0.5 → OOF +0.0029, holdout +0.0035. Used as stacker features (§13) rather than on its own.
 
 ## 13. Seen circuits: residual stacker for start / end (`analysis/end_stack.py`) (2026-12-01)
 
@@ -191,7 +191,14 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   | shape-only audio, a=1.0 | +0.0043 (+0.0040…+0.0046), every fold +0.004 | +0.0047 (+0.0040…+0.0054) | +0.0047 (scale-free) |
   | + per-track-normalised audio distance ratio, a=1.0 | +0.0054 (+0.0050…+0.0058) | +0.0069 | +0.0046 |
 
-  Median errors: OOF start 4.55 → 4.29 m, span 6.20 → 5.11 m; holdout span 6.62 → 5.44 m. The audio-distance variant loses its edge under test-like audio noise, so shape-only is the safer one. Folds est-LB is 20/23 × 0.0043 = +0.0037, just under the +0.005 gate; adding audio-fit residual features next.
+  | + audio-line residuals of the ends / path points (`FIT=1`), shape-only, a=1.0 | +0.0043 | +0.0047 | – |
+  | `FIT=1` + audio distance ratio trained with test-like noise (`NOISE_TR=0.02:0.03`) | +0.0047 (+0.0044…+0.0050) | +0.0058 | +0.0055 (+0.0047…+0.0063) |
+  | + six path points corrected too (`PATH_STACK=1`), shape-only | ends+path +0.0051 (path alone +0.0008) | +0.0049 (path alone +0.0002) | – |
+  | **+ frame-alignment deltas and confidences as features (`ALIGN`, §12), shape-only, a=1.0** | **+0.0056 (+0.0053…+0.0060)** | **+0.0057 (+0.0048…+0.0068)** | scale-free |
+
+  Median errors (alignment variant): OOF start 4.55 → 4.00 m, span 6.20 → 4.93 m; holdout start 4.33 → 3.75 m, span 6.62 → 5.16 m. Trained on clean audio, the audio-distance variant loses its edge under test-like noise; trained with the same noise injected (`NOISE_TR`) it keeps it (+0.0055). Path points don't learn much (along-track point errors aren't predictable from these features). With alignment the fold gain is +0.0056 seen = est-LB +0.0049, at the gate.
+
+- **Exact-footage test rows** (`src/overlap_detect.py`): v3's overlap branch copied train labels onto test clips that share footage with a train clip, so those rows are near-exact and later corrections should skip them. Median over three probe frames of the best thumbnail NCC against all train frames of the track: other-lap train pairs max 0.994 (1,200 checks), shared footage median 0.9997. Threshold 0.995 → 638 of 7,108 seen test rows (`preds/end_stack/overlap_detect.csv`). v4e's FSFE had moved them by a median 1.0 m (other rows 2.1 m); v4g keeps their v4c values.
 
 ## Running now (claims, so we don't duplicate)
 

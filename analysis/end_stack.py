@@ -15,7 +15,7 @@ usage: python analysis/end_stack.py <data> <oof_rows.csv> <speed_folds.npz> <ho_
            [<test_rows.csv> <out.csv>]
   rows = analysis/path_audio.py ROWS_OUT output (clip_id, track, fraction_start, fraction_end, x1..y6 [, fold])
 env A (shrink list, default 0.5:0.75:1.0), AUD (0/1), FIT (audio-line residual features, default 1), NOISE_TR
-    (OOF training audio noise "lap_sd:clip_sd"), NOISE (holdout audio noise "lap_sd:clip_sd"), BEST_A (shrink used for the written test rows, default 0.75)
+    (OOF training audio noise "lap_sd:clip_sd"), ALIGN (frame_align output dir -> alignment features), ALIGN_KS, PATH_STACK (1: also the six path points), NOISE (holdout audio noise "lap_sd:clip_sd"), BEST_A (shrink used for the written test rows, default 0.75)
 """
 import os
 import sys
@@ -37,6 +37,9 @@ AS = [float(a) for a in os.environ.get("A", "0.5:0.75:1.0").split(":")]
 AUD = os.environ.get("AUD", "0") == "1"
 BEST_A = float(os.environ.get("BEST_A", "0.75"))
 FIT = os.environ.get("FIT", "1") == "1"  # audio-line residual features
+PATH = os.environ.get("PATH_STACK", "0") == "1"  # also correct the six path points (along-track signed errors)
+ALIGN = os.environ.get("ALIGN")  # src/frame_align.py output dir: alignment deltas become features
+ALIGN_KS = [int(k) for k in os.environ.get("ALIGN_KS", "1:3:5:10:20").split(":")]
 NOISE_TR = [float(x) for x in os.environ.get("NOISE_TR", "0:0").split(":")]  # train-time audio noise for the ad feature
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 COLS = [c for k in range(1, 7) for c in (f"x{k}", f"y{k}")]
@@ -128,6 +131,9 @@ def load_speed(p, split=None):
             if split is None or sp is None or sp[i] == split}
 
 
+FA = {}
+
+
 def feats(rows, sp, dur):
     out = []
     for cid, r in rows.iterrows():
@@ -144,6 +150,16 @@ def feats(rows, sp, dur):
                  a_e=at(t, fe + 20 / L[t], v) - at(t, fe - 20 / L[t], v))
         vbar = ms / T
         a = sp.get(cid)
+        if PATH:
+            fe_u = fs + (fe - fs) % 1
+            fa = proj(t, r[COLS].to_numpy(float).reshape(6, 2), fs, fe_u)
+            res6 = np.full(6, np.nan)
+            if a is not None and len(a) > 40:
+                pr = prof(a)
+                x, y = np.r_[0.0, pr, 1.0], np.r_[fs, fa, fe_u]
+                c1, c0 = np.polyfit(x, y, 1)
+                res6 = ((fa - (c0 + c1 * pr)) * L[t])
+            FA[cid] = (fa, res6)
         if a is not None and len(a) > 40:
             am = a.mean()
             d.update(as_s=a[:20].mean() / am / (d["v_s"] / vbar), as_e=a[-20:].mean() / am / (d["v_e"] / vbar),
@@ -161,6 +177,28 @@ def feats(rows, sp, dur):
     f = pd.DataFrame(out).set_index("clip_id")
     if "ad" in f:  # per-track normalisation removes the track-level audio scale bias
         f["ad"] = f.ad / f.groupby("trk").ad.transform("median")
+    return f
+
+
+AL = None
+if ALIGN:
+    AL = pd.concat([pd.read_csv(f) for f in sorted(Path(ALIGN).glob("align_*.csv"))]).drop_duplicates(["clip_id", "role"])
+    AL = AL.set_index(["role", "clip_id"])
+
+
+def add_align(f, rows, role):
+    """Alignment deltas (m) against the current ends, with the alignment's confidence columns."""
+    if AL is None:
+        return f
+    a = AL.loc[role].reindex(rows.index) if role in AL.index.get_level_values(0) else pd.DataFrame(index=rows.index)
+    Lv = rows.track.map(L).to_numpy()
+    for K in ALIGN_KS:
+        for se, col in (("s", "fraction_start"), ("e", "fraction_end")):
+            c = f"f{se}_k{K}"
+            v = a[c].to_numpy() if c in a else np.full(len(rows), np.nan)
+            f[f"al_{se}{K}"] = ((v - rows[col].to_numpy() + 0.5) % 1 - 0.5) * Lv
+    for c in ["aff1", "affmed", "n_laps"] + [f"pk_k{K}" for K in ALIGN_KS] + [f"pke_k{K}" for K in ALIGN_KS]:
+        f[f"al_{c}"] = a[c].to_numpy() if c in a else np.nan
     return f
 
 
@@ -201,25 +239,78 @@ def apply(rows, ps, pe, a):
     return new
 
 
+def pfeats(F, rows):
+    """Long format: one row per (clip, path point) with the clip features + point features."""
+    out = []
+    for i in range(6):
+        g = F.copy()
+        fa = np.array([FA[c][0][i] for c in rows.index])
+        Lv = rows.track.map(L).to_numpy()
+        g["qi"] = i
+        g["p_f"] = np.mod(fa, 1)
+        g["p_res"] = [FA[c][1][i] for c in rows.index]
+        g["p_ds"] = (fa - rows.fraction_start.to_numpy()) * Lv
+        g["p_v"] = [at(t, f, PROF[t][1]) for t, f in zip(rows.track, fa)]
+        g["p_k"] = [at(t, f, PROF[t][3]) for t, f in zip(rows.track, fa)]
+        out.append(g)
+    return pd.concat(out)
+
+
+def true_fa(rows):
+    g = tel[tel.clip_id.isin(rows.index)]
+    out = {}
+    for cid, x in g.groupby("clip_id"):
+        T = x.t_s.iloc[-1] + 0.02
+        u = np.unwrap(x.track_fraction.to_numpy() * 2 * np.pi) / (2 * np.pi)
+        out[cid] = np.interp(QS * T, x.t_s, u)
+    return out
+
+
+def path_err(rows):
+    tf = true_fa(rows)
+    e = np.full((6, len(rows)), np.nan)
+    for j, c in enumerate(rows.index):
+        if c in tf:
+            e[:, j] = ((FA[c][0] - tf[c] + 0.5) % 1 - 0.5) * L[rows.track.iloc[j]]
+    return e.reshape(-1)  # point-major, same order as pfeats
+
+
+def apply_path(rows, pp, a):
+    """pp: predicted along-track errors (m), point-major (6 * n)."""
+    new = rows.copy()
+    pp = pp.reshape(6, -1)
+    xy = []
+    for j, (c, t) in enumerate(zip(rows.index, rows.track)):
+        fa = FA[c][0] - a * pp[:, j] / L[t]
+        fd, xyd = mp(t)
+        f = np.mod(fa, 1)
+        xy.append(np.c_[np.interp(f, fd, xyd[:, 0]), np.interp(f, fd, xyd[:, 1])].reshape(-1))
+    new[COLS] = np.array(xy)
+    return new
+
+
 def desc(o):
     return (f"e_start med {o.e_start.median():.2f} clip-mean {o.e_start.clip(0, 100).mean():.2f} | "
             f"e_span med {o.e_span.median():.2f} clip-mean {o.e_span.clip(0, 60).mean():.2f}")
 
 
-def report(name, rows, ps, pe, tp, truth):
+def report(name, rows, ps, pe, tp, truth, pp=None):
     s0, o0 = score(rows[["track", "fraction_start", "fraction_end"] + COLS], truth.loc[rows.index], L, tp)
     print(f"{name}: base {s0:.4f}  {desc(o0)}", flush=True)
     lap = fo.reindex(rows.index).lap_id.astype(str).to_numpy()
-    for a in AS:
-        new = apply(rows, ps, pe, a)
+    variants = [(f"a={a}", apply(rows, ps, pe, a)) for a in AS]
+    if pp is not None:
+        variants += [(f"path a={a}", apply_path(rows, pp, a)) for a in AS]
+        variants += [(f"ends+path a={a}", apply_path(apply(rows, ps, pe, a), pp, a)) for a in AS]
+    for a, new in variants:
         s1, o1 = score(new[["track", "fraction_start", "fraction_end"] + COLS], truth.loc[rows.index], L, tp)
         d = pd.DataFrame(dict(d=(o1.score - o0.score).to_numpy(), track=o0.track.to_numpy(), lap=lap))
         grp = {k: g for k, g in d.groupby("lap")}
         laps = np.array(list(grp))
         rng = np.random.default_rng(0)
         bs = [pd.concat([grp[x] for x in rng.choice(laps, len(laps))]).groupby("track").d.mean().mean() for _ in range(200)]
-        print(f"  a={a}: {s1:.4f} ({s1 - s0:+.4f}, lap-bootstrap 95% [{np.percentile(bs, 2.5):+.4f}, "
-              f"{np.percentile(bs, 97.5):+.4f}])  {desc(o1)}", flush=True)
+        print(f"  {a}: {s1:.4f} ({s1 - s0:+.4f}, lap-bootstrap 95% [{np.percentile(bs, 2.5):+.4f}, "
+              f"{np.percentile(bs, 97.5):+.4f}])  {desc(o1)} | s_path {o1.s_path.mean():.4f}", flush=True)
         if "fold" in rows:
             print("     per fold:", o1.score.groupby(rows.fold.to_numpy()).mean().sub(
                 o0.score.groupby(rows.fold.to_numpy()).mean()).round(4).to_dict(), flush=True)
@@ -237,7 +328,7 @@ if NOISE_TR[0] > 0 or NOISE_TR[1] > 0:
     elo = {x: rng.normal(0, NOISE_TR[0]) for x in set(lpo.values())}
     spo = {c: v * (1 + elo.get(lpo.get(c), 0)) * (1 + rng.normal(0, NOISE_TR[1])) for c, v in spo.items()}
     print(f"OOF (training) audio noise lap {NOISE_TR[0]} clip {NOISE_TR[1]}", flush=True)
-F = feats(oof, spo, dur)
+F = add_align(feats(oof, spo, dur), oof, "oof")
 if not AUD:
     F = F.drop(columns=[c for c in ["ad"] if c in F])
 es, ee = errs(oof)
@@ -252,7 +343,20 @@ for k in np.unique(fold):
     ps[tst] = model().fit(F[trn], ys[trn]).predict(F[tst])
     pe[tst] = model().fit(F[trn], ye[trn]).predict(F[tst])
 print(f"OOF pred corr: start {np.corrcoef(ps[ok], es[ok])[0, 1]:.3f}  end {np.corrcoef(pe[ok], ee[ok])[0, 1]:.3f}", flush=True)
-report("OOF (fold CV)", oof, ps, pe, true_paths(oof.index), tr)
+pp = mp_ = None
+if PATH:
+    PF = pfeats(F, oof)
+    ep = path_err(oof)
+    okp = np.tile(ok, 6) & np.isfinite(ep) & (np.abs(ep) < 60)
+    yp = np.clip(np.nan_to_num(ep), -25, 25)
+    pp = np.zeros(len(PF))
+    fold6 = np.tile(fold, 6)
+    for k in np.unique(fold):
+        trn, tst = (fold6 != k) & okp, fold6 == k
+        pp[tst] = model().fit(PF[trn], yp[trn]).predict(PF[tst])
+    print(f"OOF path pred corr {np.corrcoef(pp[okp], ep[okp])[0, 1]:.3f}; |err| med {np.median(np.abs(ep[okp])):.2f} m", flush=True)
+    mp_ = model().fit(PF[okp], yp[okp])
+report("OOF (fold CV)", oof, ps, pe, true_paths(oof.index), tr, pp)
 
 ms_, me_ = model().fit(F[ok], ys[ok]), model().fit(F[ok], ye[ok])
 sph = load_speed(SP_TEST, 0)
@@ -262,8 +366,9 @@ if NOISE[0] > 0 or NOISE[1] > 0:  # test-like audio: speeds x (1 + e_lap)(1 + e_
     el = {x: rng.normal(0, NOISE[0]) for x in set(lp.values())}
     sph = {c: v * (1 + el.get(lp.get(c), 0)) * (1 + rng.normal(0, NOISE[1])) for c, v in sph.items()}
     print(f"holdout audio noise lap {NOISE[0]} clip {NOISE[1]}", flush=True)
-Fh = feats(ho, sph, dur)[F.columns]
-report("holdout", ho, ms_.predict(Fh), me_.predict(Fh), true_paths(ho.index), tr)
+Fh = add_align(feats(ho, sph, dur), ho, "ho")[F.columns]
+report("holdout", ho, ms_.predict(Fh), me_.predict(Fh), true_paths(ho.index), tr,
+       mp_.predict(pfeats(Fh, ho)) if PATH else None)
 
 if TEST_ROWS:
     sub = pd.read_csv(TEST_ROWS).set_index("clip_id")
@@ -272,9 +377,11 @@ if TEST_ROWS:
     spt = load_speed(SP_TEST, 1)
     dte = {c: (len(v) - 1) * 0.02 for c, v in spt.items()}  # no test.csv: duration from the 50 Hz audio speed length (train: len - 1 = 50 x duration)
     te = te[te.index.isin(list(dte))]
-    Ft = feats(te, spt, dte)[F.columns]
+    Ft = add_align(feats(te, spt, dte), te, "test")[F.columns]
     new = apply(te, ms_.predict(Ft), me_.predict(Ft), BEST_A)
-    sub.loc[new.index, ["fraction_start", "fraction_end"]] = new[["fraction_start", "fraction_end"]]
+    if PATH:
+        new = apply_path(new, mp_.predict(pfeats(Ft, te)), BEST_A)
+    sub.loc[new.index, ["fraction_start", "fraction_end"] + COLS] = new[["fraction_start", "fraction_end"] + COLS]
     sub.reset_index().to_csv(OUT, index=False, float_format="%.6f")
     d = np.abs(((new.fraction_start - te.fraction_start + 0.5) % 1 - 0.5) * te.track.map(L))
     print(f"test: moved {len(te)} seen rows, start shift median {d.median():.2f} m p90 {d.quantile(0.9):.2f} m; wrote {OUT}")
