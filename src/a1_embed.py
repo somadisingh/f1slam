@@ -11,6 +11,7 @@ Output: <out>/shard{k}_part{j:03d}.npz with clip_ids, split (0 train / 1 test), 
 offsets (into the sampled rows), frame_idx (int32), desc, cls.
 Usage: env/bin/python -u -I src/a1_embed.py <data_dir> <out_dir> <k> <n> <workers> [max_clips]
 """
+import os
 import sys
 import time
 from pathlib import Path
@@ -23,6 +24,10 @@ from torch.utils.data import DataLoader, Dataset
 STEP, W, H, BAND, PART, BATCH = 10, 644, 362, 168, 400, 128
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+
+
+def _ident(x):  # keep numpy arrays (the default collate would convert them to tensors)
+    return x
 
 
 class Clips(Dataset):
@@ -65,11 +70,14 @@ def main():
     mean, std = MEAN.to(dev), STD.to(dev)
     print(f"shard {k}/{n}: {len(clips)} clips in {len(parts)} parts, {workers} decode workers", flush=True)
     t0, nf_total = time.time(), 0
-    for j, part in enumerate(parts):
+    order = range(len(parts) - 1, -1, -1) if os.environ.get("REVERSE") == "1" else range(len(parts))
+    for j in order:  # REVERSE=1: a backup job on another node works from the end; parts already on disk are skipped
+        part = parts[j]
         fn = OUT / f"shard{k}_part{j:03d}.npz"
         if fn.exists():
             continue
         dl = DataLoader(Clips([p for _, p in part]), batch_size=None, num_workers=workers, prefetch_factor=4,
+                        collate_fn=_ident,
                         persistent_workers=False)
         ids, nfr, offs, fidx, descs, clss = [], [], [0], [], [], []
         for cid, arr, idx, nframes in dl:
@@ -90,9 +98,11 @@ def main():
             fidx.append(idx)
             descs.append(torch.cat(dsc).numpy() if dsc else np.zeros((0, 8448), np.float16))
             clss.append(torch.cat(cl).numpy() if cl else np.zeros((0, 768), np.float16))
-        np.savez(fn, clip_ids=np.array(ids), split=np.array([split_of[c] for c in ids], np.int8),
+        tmp = OUT / f".shard{k}_part{j:03d}.{os.getpid()}.npz"
+        np.savez(tmp, clip_ids=np.array(ids), split=np.array([split_of[c] for c in ids], np.int8),
                  n_frames=np.array(nfr, np.int32), offsets=np.array(offs, np.int64), frame_idx=np.concatenate(fidx),
                  desc=np.concatenate(descs), cls=np.concatenate(clss))
+        os.replace(tmp, fn)  # atomic: a concurrent job never sees a half-written part
         nf_total += sum(nfr)
         el = time.time() - t0
         print(f"  part {j + 1}/{len(parts)} saved: {offs[-1]} sampled frames; {nf_total / el:.0f} decoded frames/s; "
