@@ -4,7 +4,8 @@ Every file is a full Kaggle submission (10,440 rows: clip_id, track, fraction_st
 
 | File | What | LB / expected |
 |---|---|---|
-| **`sub_v4k_ftlag_stack.csv`** (md5 b160e1ae…) | v4h seen + unseen rows with the yaw lag fixed upstream, fine-tuned test audio, unseen stacker on top (§16) | expected ≈ 0.923–0.924, **submit this one** |
+| **`sub_v4l_rate_lagc_seam.csv`** (md5 4084128f…) | seen path points via learned distance → fraction rate (§18) + per-circuit yaw lags on unseen (§19) + lap-seam fix (§20), on top of v4k | expected ≈ 0.924, **submit this one** |
+| `sub_v4k_ftlag_stack.csv` (b160e1ae…) | v4h seen + unseen rows with the yaw lag fixed upstream, fine-tuned test audio, unseen stacker on top (§16) | expected ≈ 0.923–0.924 |
 | `sub_v4k0_ftlag.csv` (02d77294…) | v4k without the unseen stacker | expected ≈ 0.922 |
 | `sub_v4j_unseenstack.csv` (7ad1ba6f…) | v4h_ts + unseen rows corrected for the yaw-model lag (unseen residual stacker, §15) | expected ≈ 0.923 |
 | `sub_v4h_ts.csv` (2831ab91…) | v4h + unseen rows rebuilt with test audio ×1/1.0225 (§14) | expected ≈ 0.921 |
