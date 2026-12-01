@@ -18,8 +18,16 @@ set -euo pipefail
 R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}
 O=$R/rebuild/$TAG
+# lock: first copy wins; a holder that is no longer in the queue (node reclaimed, not requeued) is taken over once
 if mkdir $O/.stack_lock 2>/dev/null; then echo $SLURM_JOB_ID > $O/.stack_lock/job
-elif [ "$(cat $O/.stack_lock/job 2>/dev/null)" != "$SLURM_JOB_ID" ]; then echo "another copy holds the lock"; exit 0; fi
+else
+  h=$(cat $O/.stack_lock/job 2>/dev/null || true)
+  if [ "$h" != "$SLURM_JOB_ID" ]; then
+    if [ -n "$h" ] && squeue -h -j "$h" 2>/dev/null | grep -q .; then echo "another copy ($h) holds the lock"; exit 0; fi
+    mkdir $O/.stack_lock/takeover_$h 2>/dev/null || { echo "another copy took over from $h"; exit 0; }
+    echo $SLURM_JOB_ID > $O/.stack_lock/job; echo "took over the lock from dead job $h"
+  fi
+fi
 for j in $(squeue -u $USER -h -n f1stack -o %i); do [ "$j" != "$SLURM_JOB_ID" ] && scancel $j || true; done
 export ROOT=$R REPO=$R/repo DATA=$R/data PY=$R/env/bin/python ASSETS=$R/release_assets THUMBS=$R/work/thumbs_u8 \
        OUT=$O ALIGN_ROOT=$O/align \

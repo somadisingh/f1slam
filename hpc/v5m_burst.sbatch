@@ -20,8 +20,16 @@ R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}
 W=$R/rebuild/${TAG}_v5m
 mkdir -p $W
+# lock: first copy wins; a holder that is no longer in the queue (node reclaimed, not requeued) is taken over once
 if mkdir $W/.lock 2>/dev/null; then echo $SLURM_JOB_ID > $W/.lock/job
-elif [ "$(cat $W/.lock/job 2>/dev/null)" != "$SLURM_JOB_ID" ]; then echo "another copy holds the lock"; exit 0; fi
+else
+  h=$(cat $W/.lock/job 2>/dev/null || true)
+  if [ "$h" != "$SLURM_JOB_ID" ]; then
+    if [ -n "$h" ] && squeue -h -j "$h" 2>/dev/null | grep -q .; then echo "another copy ($h) holds the lock"; exit 0; fi
+    mkdir $W/.lock/takeover_$h 2>/dev/null || { echo "another copy took over from $h"; exit 0; }
+    echo $SLURM_JOB_ID > $W/.lock/job; echo "took over the lock from dead job $h"
+  fi
+fi
 for j in $(squeue -u $USER -h -n f1v5m -o %i); do [ "$j" != "$SLURM_JOB_ID" ] && scancel $j || true; done
 A=$R/release_assets
 REL_SUBS=$R/rebuild/teammate_subs          # sub_v4l_rate_lagc_seam.csv, sub_v4m_anchor.csv (output/sub on track-b)
