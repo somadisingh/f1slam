@@ -139,6 +139,14 @@ start median 5.5 m (p90 18 m), span median 7.5 m (s_span 0.83 — the weakest te
 53 % variance at 512-d. kNN on CPU takes ~5 s/fold, so localise runs on the CPU partition. Implication: with the
 3 video-less circuits at 0, the leaderboard ceiling of A1 alone is ≈ 20/23 × 0.92 ≈ 0.80 → Track B4 is the
 biggest lever; span (B2 / audio) the second.
+*Full run (2026-12-01, job 49433, `logs/a1loc_49433.out`):* OOF track-weighted **0.9226** (folds 0.920–0.924,
+SE 0.0006), seen-track ID **100 %**, frame top-1 99.98 %, start median 4.6 m (p90 13.6), span median 6.4 m
+(s_span 0.86), path median 1.44 %; every track 0.909–0.940. Trajectory refinement (REFINE=1) +0.0015 on the
+smoke set → not adopted; CV/SIG/BETA/EPS insensitive (±0.002). **First submission:**
+`preds/sub/sub_a1_overlap.csv` (A1 for 9,958 clips, overlap labels for 482 with coverage ≥ 0.8; validator OK).
+Test predictions put Bahrain at exactly 137 clips (= organiser's count) but inflate Japanese (1,020) and US (872):
+the ~3k clips from São Paulo / Miami / Dutch are being forced onto look-alike seen circuits. Expected LB ≈
+20/23 × 0.92 ≈ 0.80 until A4 (open-set rejection) + B4 (geometry) handle them.
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.
