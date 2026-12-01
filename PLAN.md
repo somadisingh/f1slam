@@ -114,6 +114,14 @@ Goal: seen-track ID ≥ 99.5 %, median start error ≤ 5 m, fraction(t) for the 
 FAISS. Query test/OOF frames; emission over (track, 5 m bin); per-track Viterbi with the telemetry speed
 prior; outputs per the contract. *Deliverable:* `preds/A1_megaloc/` + submission. *Accept:* OOF seen-track
 ID and start error reported per track.
+*Status (2026-12-01):* implemented — `src/a1_embed.py` (MegaLoc 8448-d + DINOv2 CLS on the top 46 % band at
+644×168, every 10th frame), `src/a1_pca.py` (PCA → 512, labels from telemetry), `src/a1_knn.py` (exact GPU kNN,
+K = 64, database excludes the query's fold and the holdout), `src/a1_hmm.py` (emission = softmax-weighted KDE of
+neighbours over 5 m bins with a shared floor; transition = train median speed profile, CV 12 %; forward
+log-likelihood → track posterior, Viterbi → fs/fe/f25…f75; contract outputs). Decoder verified on synthetic
+neighbours from real telemetry (8 m noise, 30 % decoy frames → median start error 3 m). Embedding jobs
+49322–49323 (2×A100 each; the 1×A100 pool failed to power up nodes) → localise job 49324. Note: test retrieval also hits train frames that are the same footage
+(X1, 10.3 % of test), so OOF slightly understates test accuracy for those clips.
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.

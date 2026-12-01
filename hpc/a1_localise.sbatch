@@ -1,9 +1,9 @@
 #!/bin/bash
 #SBATCH --job-name=f1a1loc
-#SBATCH --partition=c12m85-a100-1
-#SBATCH --gres=gpu:1
-#SBATCH --cpus-per-task=12
-#SBATCH --mem=80G
+#SBATCH --partition=c24m170-a100-2
+#SBATCH --gres=gpu:2
+#SBATCH --cpus-per-task=24
+#SBATCH --mem=160G
 #SBATCH --time=02:00:00
 #SBATCH --output=/scratch/ss20288/f1/logs/a1loc_%j.out
 # A1: PCA -> lap-grouped kNN -> per-track HMM -> OOF eval + test submission.
@@ -21,6 +21,6 @@ for s in ${STAGES:-pca knn hmm}; do
   case $s in
     pca) env/bin/python -u -I src/a1_pca.py $E $R/data 512 ;;
     knn) env/bin/python -u -I src/a1_knn.py $E $R/splits/folds.csv $DESC 64 ;;
-    hmm) env/bin/python -u -I src/a1_hmm.py $E $R/data $R/preds/A1_megaloc_$DESC $DESC 11 ${HMM_ARGS:-} ;;
+    hmm) env/bin/python -u -I src/a1_hmm.py $E $R/data $R/preds/A1_megaloc_$DESC $DESC 22 ${HMM_ARGS:-} ;;
   esac
 done
