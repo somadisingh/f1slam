@@ -13,6 +13,7 @@ circuits; candidates = the triple's 3 maps; scored with the official metric (tra
 Usage: env/bin/python -u -I src/geo_match.py <data_dir> <flow_train_dir> <flow_geo_dir> <clips.csv>
          <openset_dir> <out_dir>
 """
+import os
 import pickle
 import sys
 from multiprocessing import get_context
@@ -31,6 +32,8 @@ PHYS = np.array([32.1029, 0.005, 16.2825, 10.0806, 0.0035, 98.5758])  # fitted l
 DS, CV, S0, SIG = 5.0, 0.15, 0.6, 0.18
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 UNSEEN = ["2025_dutch", "2025_miami", "2025_são_paulo"]
+W_AUDIO = float(os.environ.get("GEO_W", "0"))  # weight of the per-step audio speed in the transition mean
+SPEED = os.environ.get("GEO_SPEED")  # parquet clip_id, t, v from src/speed_predict.py
 TRIPLES = [("2025_hungarian", "2025_singapore", "2025_british"), ("2025_japanese", "2025_canadian", "2025_bahrain")]
 G = {}
 
@@ -56,7 +59,7 @@ def yaw_targets(ids, off, t, data):
     return y
 
 
-def decode(yaw, times, circ):
+def decode(yaw, times, circ, vobs=None):
     k, v = G["k"][circ], G["v"][circ]
     nb = len(k)
     mu_y = k * v
@@ -64,14 +67,24 @@ def decode(yaw, times, circ):
     dt = 0.2
     mu = v * dt / DS
     sd = CV * mu + S0
-    Dm = int(np.ceil(mu.max() + 4 * sd.max()))
+    vmax_obs = 0.0 if vobs is None else float(np.max(vobs)) * dt / DS
+    Dm = int(np.ceil(max(mu.max(), vmax_obs) + 4 * sd.max()))
     d = np.arange(Dm + 1)
-    lt = -0.5 * ((d[None] - mu[:, None]) / sd[:, None]) ** 2
-    lt -= np.logaddexp.reduce(lt, axis=1, keepdims=True)
+
+    def trans(i):
+        """log p(D | source bin) for the step into frame i; audio speed blended in when available."""
+        m = mu if vobs is None else (W_AUDIO * vobs[i] + (1 - W_AUDIO) * v) * dt / DS
+        s_ = CV * m + S0
+        lt_ = -0.5 * ((d[None] - m[:, None]) / s_[:, None]) ** 2
+        return lt_ - np.logaddexp.reduce(lt_, axis=1, keepdims=True)
+
+    lt = trans(0)
     fwd = le[0] - np.log(nb)
     vit = fwd.copy()
     bps = []
     for i in range(1, len(yaw)):
+        if vobs is not None:
+            lt = trans(i)
         F = np.full((Dm + 1, nb), -np.inf)
         V = np.full((Dm + 1, nb), -np.inf)
         for dd in range(Dm + 1):
@@ -90,15 +103,19 @@ def decode(yaw, times, circ):
 
 
 def clip_job(args):
-    cid, yaw, times, nframes, cands = args
+    cid, yaw, times, nframes, cands = args[:5]
+    vobs = args[5] if len(args) > 5 else None
     out = {}
     for c in cands:
-        ll, path = decode(yaw, times, c)
+        ll, path = decode(yaw, times, c, vobs)
         L, v = G["L"][c], G["v"][c]
         pos = (path + 0.5) * DS
         T = nframes / 50.0
-        p0 = pos[0] - v[path[0]] * times[0]
-        pe = pos[-1] + v[path[-1]] * (T - times[-1])
+        w = 0.0 if vobs is None else W_AUDIO
+        v0 = w * (vobs[0] if vobs is not None else 0) + (1 - w) * v[path[0]]
+        v1 = w * (vobs[-1] if vobs is not None else 0) + (1 - w) * v[path[-1]]
+        p0 = pos[0] - v0 * times[0]
+        pe = pos[-1] + v1 * (T - times[-1])
         tt = np.r_[0.0, times, T]
         pp = np.maximum.accumulate(np.clip(np.r_[p0, pos, pe], 0, L))
         out[c] = dict(ll=ll, fs=pp[0] / L, fe=pp[-1] / L, f6=np.interp(QS * T, tt, pp) / L)
@@ -144,6 +161,11 @@ def main():
     ids_g, off_g, t_g, F_g = load_flow(FG)
     is_train = np.array([c in tr.index for c in ids_g])
     yaw_g = np.where(np.repeat(is_train, np.diff(off_g)), m_sim.predict(F_g), m_full.predict(F_g))
+    spd = {}
+    if SPEED and W_AUDIO > 0:
+        sp = pd.read_parquet(SPEED)
+        spd = {c: (g.t.to_numpy(), g.v.to_numpy()) for c, g in sp.groupby("clip_id")}
+        print(f"audio speed for {len(spd)} clips, W={W_AUDIO}", flush=True)
     jobs = []
     for i, c in enumerate(ids_g):
         sl = slice(off_g[i], off_g[i + 1])
@@ -154,7 +176,11 @@ def main():
             cands = next(tri for tri in TRIPLES if trk in tri)
         else:
             cands = UNSEEN
-        jobs.append((c, yaw_g[sl], t_g[sl], int(nfr[c]), cands))
+        job = (c, yaw_g[sl], t_g[sl], int(nfr[c]), cands)
+        if SPEED and W_AUDIO > 0 and c in spd:
+            ts, vs = spd[c]
+            job = job + (np.interp(t_g[sl], ts, vs),)
+        jobs.append(job)
     with get_context("fork").Pool(20) as pool:
         res = dict(pool.imap_unordered(clip_job, jobs, chunksize=8))
     print(f"decoded {len(res)} clips", flush=True)
