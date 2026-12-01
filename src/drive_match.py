@@ -100,6 +100,37 @@ for name in ("speed_loco0.npz", "speed_loco1.npz", "test_speed.npz"):
         v = z["speed"][z["offsets"][i]:z["offsets"][i + 1]].astype(np.float64)
         SPD[c] = v
 print(f"audio speeds for {len(SPD)} clips", flush=True)
+# Test-like audio noise for the simulation (train clips only): test audio distances look noisier than the LOCO sim audio
+# (seen test clips: per-track audio/A1 span medians spread ~2 %, per-clip robust sd ~16 m vs ~10 m on holdout), so the
+# sim can be rerun with speed x (1 + e_lap) x (1 + e_clip), e ~ N(0, NOISE_LAP / NOISE_CLIP), laps from splits/folds.csv.
+_NL, _NC = float(os.environ.get("NOISE_LAP", "0")), float(os.environ.get("NOISE_CLIP", "0"))
+if _NL > 0 or _NC > 0:
+    _rng = np.random.default_rng(int(os.environ.get("NOISE_SEED", "0")))
+    _lap = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id").lap_id
+    _lapf = {l: 1 + _NL * _rng.standard_normal() for l in sorted(_lap.astype(str).unique())}
+    _n = 0
+    for c in sorted(SPD):
+        if c in tr.index:
+            SPD[c] = SPD[c] * _lapf[str(_lap.get(c, c))] * (1 + _NC * _rng.standard_normal())
+            _n += 1
+    print(f"sim audio noise: lap sd {_NL}, clip sd {_NC}, seed {os.environ.get('NOISE_SEED', '0')} on {_n} clips", flush=True)
+# Test-only laps read long (f1slam-b7, docs/trackB_log.md): audio mean speed = 0.934 * true + 4.41 m/s on seen test
+# clips whose lap the model never heard (median +2.25 %). Sim: NOISE_BIAS (global, e.g. 0.0225) and / or NOISE_SHRINK
+# "a:b" (clip mean m -> a*m + b) on train clips. Test: TEST_SCALE multiplies every test clip's speed (e.g. 1/1.0225),
+# TEST_SHRINK "a:b" undoes the shrink per test clip.
+_NB, _NS = float(os.environ.get("NOISE_BIAS", "0")), os.environ.get("NOISE_SHRINK", "")
+_TS = float(os.environ.get("TEST_SCALE", "1"))
+_TK = os.environ.get("TEST_SHRINK", "")  # "a:b": undo the shrink per test clip, mean m -> (m - b) / a
+if _NB or _NS or _TS != 1 or _TK:
+    _sa, _sb = (float(x) for x in _NS.split(":")) if _NS else (1.0, 0.0)
+    _ta, _tb = (float(x) for x in _TK.split(":")) if _TK else (1.0, 0.0)
+    for c in sorted(SPD):
+        m = max(SPD[c].mean(), 1.0)
+        if c in tr.index:
+            SPD[c] = SPD[c] * (1 + _NB) * (_sa * m + _sb) / m
+        else:
+            SPD[c] = SPD[c] * _TS * max((m - _tb) / _ta, 1.0) / m
+    print(f"audio bias: sim x(1+{_NB}), sim shrink '{_NS}', test x{_TS}, test unshrink '{_TK}'", flush=True)
 
 
 def dist_fn(c):

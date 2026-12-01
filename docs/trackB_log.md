@@ -11,6 +11,12 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4b | v4a + seen span blended with audio distance (w = 0.6) | 0.90392 (worse, reverted) |
 | v4c (built, not submitted) | v4a + per-clip refinement in drives (`REFINE=1 R_SD=15`); `output/sub/sub_v4c_drive_refine.csv`, md5 74f0efb8… | gate: folds +0.0006, holdout +0.0009 (below the +0.005 gate) |
 | v4d (built, not submitted) | v4c + audio-shaped path points on seen rows (`analysis/path_audio.py`, W=0.7); `output/sub/sub_v4d_pathaudio.csv`, md5 b2535566… | holdout seen +0.0051 (CI90 +0.0038…+0.0062) → est-LB ≈ +0.0044 over v4c |
+| v4e (built) | v4c + audio-shaped path points **and** start/end refit on seen rows (`FSFE=1 WF=0.5 W=0.7`); `output/sub/sub_v4e_pathaudio_ends.csv`, md5 67aa5161… | **gate passes**: folds est-LB +0.0069 over v4a (seen CI95 +0.0080…+0.0087), holdout +0.0059 → expected LB ≈ 0.912 |
+| v4f (built; superseded by v4g) | v4e + unseen rows from pseudo-label kNN refinement on top of the drives (`src/drive_refine.py`, `aud12_fit`, 2 rounds, w = 1); `output/sub/sub_v4f_unseen_pseudo.csv`, md5 9921eae8… | gate passes: folds est-LB +0.0078 over v4a (v4e +0.0069, unseen sim +0.0071 × 3/23); with test-like audio noise the unseen gain is +0.0143 (× 3/23 = +0.0019) → expected LB ≈ 0.913 |
+| v4g (built; superseded by v4h) | v4f + residual end stacker on seen rows (§13: alignment, median-speed-profile and audio-shape features; corrects fs, fe and the six path points) + 638 exact-footage test rows kept at their copied labels; `output/sub/sub_v4g_endstack.csv`, md5 10457633… | gate passes: folds seen +0.0067 (CI95 +0.0062…+0.0072) → est-LB +0.0058 over v4f; holdout +0.0066 → expected LB ≈ 0.919 |
+| v4h (built; superseded by v4h_ts) | v4g's stacker with three frame-alignment runs (1 / 2 / 4 s windows) as features, tuned HGB, median speed profile without holdout laps; exact-footage rows kept; `output/sub/sub_v4h_endstack3.csv`, md5 3fb9b612… | gate passes: folds seen +0.0074 (CI95 +0.0068…+0.0080) → est-LB +0.0064 over v4f; holdout +0.0078 → expected LB ≈ 0.920 |
+| v4h_ts (built; superseded by v4j) | v4h seen rows + unseen rows rebuilt with test audio ×1/1.0225 (§14: test-only laps read +2.25 % long; `TEST_SCALE=0.978`, `preds/drive_pr_ts`); `output/sub/sub_v4h_ts.csv`, md5 2831ab91… | seen part = v4h (folds est-LB +0.0064 over v4f). Unseen correction backed by seen-test leave-one-track-out (|audio − span| 15.9 → 14.7 m) and the bias sim (a +2.25 % bias costs 0.0073 unseen); est. +0.0009 LB, not sim-gateable → expected LB ≈ 0.921 |
+| **v4j (built, ready to submit)** | v4h_ts + unseen rows corrected by the unseen residual stacker (§15: unseen rows sit 8–10 m behind truth because the yaw model lags; HGB trained on the simulated triples, ends + path points, a = 0.75); `output/sub/sub_v4j_unseenstack.csv`, md5 7ad1ba6f… | seen part = v4h. Unseen: leave-one-circuit-out on the 6 sim circuits +0.0194 / +0.0189 sim (two noise seeds), positive on all 6 circuits → +0.0025 LB → expected LB ≈ 0.923 |
 
 Goal: 0.92 public.
 
@@ -86,8 +92,169 @@ Sim = the two leave-3-circuits-out triples. Track-weighted score over the 6 circ
 - **Holdout** (v3 holdout.parquet, final audio model): 0.9217 → 0.9268 (+0.0051, lap-bootstrap CI90 +0.0038…+0.0062). W=0.5 gives +0.0042, W=1.0 +0.0050. Gains are largest on Azerbaijan, Monaco, Qatar, Singapore and Canadian (+0.012…0.016); no track loses more than −0.0016.
 - **Test:** shape-deviation median 0.004 (holdout 0.003), so the test audio shift doesn't show up in the shape.
 
+## 7. Fold gate for the audio path points, start/end refit → v4e (2026-12-01, day)
+
+- **Fold check** (new `oof` mode in `analysis/path_audio.py`; A1 v2 OOF rows `a1_oof_predictions_v2.csv` = REFINE=0 Viterbi paths, fold-trained audio `speed_folds.npz`; 13,060/13,066 clips reshaped). Seen track-weighted OOF 0.9226 →
+
+  | variant | seen OOF | gain (lap-bootstrap 95 % CI) |
+  |---|---|---|
+  | W=0.6 | 0.9298 | +0.0072 |
+  | W=0.7 (v4d) | 0.9302 | +0.0076 (+0.0074…+0.0079), every fold and every track > 0 |
+  | W=0.8 | 0.9303 | +0.0077 |
+  | W=1.0 | 0.9296 | +0.0070 |
+  | W=0.7 + start/end refit (`FSFE=1`), WF=0.3 | 0.9307 | +0.0081 |
+  | **W=0.7 + start/end refit, WF=0.5** (v4e) | **0.9309** | **+0.0083 (+0.0080…+0.0087)** |
+  | W=0.7 + start/end refit, WF=1.0 | 0.9295 | +0.0069 |
+  | end anchors weighted ×3 (WE=3), any WF | 0.9298–0.9299 | +0.0072–0.0073 |
+
+  Against the v3 base (REFINE=2, seen OOF 0.9236) v4e's seen OOF is +0.0073 → est-LB +0.0063, plus v4c's +0.0006 unseen.
+- **Start/end refit** (`FSFE=1`): the LS line also takes fs (at profile 0) and fe (at profile 1) as anchors; new fs/fe = WF·fit + (1 − WF)·A1. Scale-free like the path fit, so the test audio bias still cancels.
+- **Holdout** (v3 holdout.parquet): W=0.7 +0.0051 (v4d), W=0.8 +0.0053, FSFE WF=0.5 W=0.7 **+0.0057** (CI90 +0.0044…+0.0068), FSFE WF=0.3 +0.0059, FSFE WF=0.5 W=0.8 +0.0059. Logged in `docs/holdout_log.md`.
+- **v4e test build:** 7,068 of 7,108 seen rows reshaped (40 skipped: shapes disagree), fs moved on 7,060 rows (median 0.00037 of a lap ≈ 2 m). Validator: OK except 9 rows with end < start (v4a had 6, v4c 10; pre-existing wrap-around rows).
+- **Why test audio is off (checked, not a decode bug):** 150 train vs 150 test videos have identical container metadata (Lavf63.1.102, 50 fps, AAC 48 kHz stereo, audio/video duration ratio 1.0008 in both). On test seen clips the implied per-clip audio distance error is sd 16.3 m vs 9.7 m on holdout, and the audio/A1 span ratio varies by track (Italian 0.967 … Monaco 1.067). So test audio is noisier as well as biased, probably different cars/drivers than train. Shape-only uses (path points, v4e) are fine; raw audio distances on seen rows are not.
+- **Stacking with your chains (Track A):** the gain was measured on REFINE=0 Viterbi paths, the same kind your chain decoding outputs, so `path_audio.py build` with `FSFE=1 WF=0.5 W=0.7` should stack on chain rows. I can't read `/scratch/ss20288` (permission denied); if you drop your chain-decoded seen rows (clip_id, track, fraction_start, fraction_end, x1..y6) somewhere readable, I'll build and gate the stack.
+
+## 8. Unseen circuits: pseudo-label refinement on top of the drives → v4f (2026-12-01, day)
+
+- **Method** (`src/drive_refine.py`, `hpc/f1b_pr.sbatch`): start from the drive placements (`REFINE=1 R_SD=15`, circuit fixed). Every 5 fps frame of every clip gets a pseudo lap position from its clip's trajectory. Each clip is then re-localised by kNN (K = 32) among the *other* clips' frames of the same circuit, decoded by Viterbi over 5 m bins in a frame rotated away from the lap seam. Speed prior = the clip's own audio distance (CV 0.12). Positions come from a robust fit pos = a + s·D(t) on the audio distance shape (fs/fe from the fit, f25…f75 = 0.7·fit + 0.3·Viterbi). Two rounds. Same idea as `src/pseudo_refine.py` (your v3 step), now on the drive output.
+- **Sim** (both triples, LOCO audio, yaw model without the triple's circuits; independently checked for leakage and scoring bugs):
+
+  | variant (2 rounds, w = 1) | sim | s_start | s_span | s_path | e_start / e_span med |
+  |---|---|---|---|---|---|
+  | drive baseline (v4c rows) | 0.8846 | 0.853 | 0.798 | 0.904 | 12.0 / 9.5 m |
+  | map speed prior, Viterbi positions | 0.8798 | 0.850 | 0.807 | 0.893 | 13.3 / 9.5 m |
+  | map speed prior, audio-shape fit | 0.8908 | 0.860 | 0.821 | 0.906 | 11.5 / 8.6 m |
+  | **audio prior CV 0.12, audio-shape fit** | **0.8920** | 0.865 | 0.823 | 0.905 | 11.0 / 8.5 m |
+
+  Raw Viterbi positions don't help; the gain comes from the audio-shape fit plus the second round. Blending 50/50 with the drive helps the Viterbi variants only. Capping large moves (40–200 m; clips moving further keep their drive row) changes nothing (≤ −0.0005), so no cap.
+- **Test-like audio noise in the sim** (new env `NOISE_LAP` / `NOISE_CLIP` in `src/drive_match.py`: speeds × (1 + e_lap)(1 + e_clip); lap sd 2 %, clip sd 3 %, about what seen test clips show):
+
+  | | clean sim | noisy sim |
+  |---|---|---|
+  | v4a drive (`REFINE=0`) | 0.8799 | 0.8590 |
+  | v4c drive (`REFINE=1 R_SD=15`) | 0.8846 | 0.8715 |
+  | v4c + `R_SB=0.04` (looser per-clip scale prior) | – | 0.8708 |
+  | wider drive scale grid ±6 % | 0.8722 | 0.8660 |
+  | v4c + pseudo-refine | **0.8917** | **0.8858** |
+  | v4a + pseudo-refine | – | 0.8775 |
+
+  Audio noise costs v4a 0.021 in sim, which may explain part of the gap between unseen test (≈ 0.83 implied by LB) and sim (0.88). Pseudo-refine is worth twice as much under noise (+0.014 vs +0.007). Looser scale priors and wider grids don't help.
+- **Test** (`preds/drive_pr_cap/drive_test.csv`): 3,332 rows, no circuit changes (São Paulo 1,750, Miami 1,139, Dutch 443), start moves median 3.7 m, p90 12.7 m, 7 clips > 100 m. Two identical runs differ by > 0.5 m on 2,179 clips (median 1.5 m; parallel decoding is not bit-deterministic). Sim scores agree (0.8920 vs 0.8917).
+- **v4f** = v4e seen rows + these unseen rows. Validator OK apart from 8 wrap-around rows (end < start; pre-existing kind).
+
+## 9. Ceiling check: better audio speed won't help seen paths much
+
+Fold check with *telemetry* speed in place of audio (oracle, `preds/f1b_oracle/speed_tel.npz`): seen OOF 0.9329–0.9332 vs 0.9309 with audio (v4e). So a perfect speed model is worth ≤ +0.002 LB on seen rows. What's left on seen rows is A1's start/end (Track A). A quick harmonic-pitch probe also locks onto 60–100 Hz noise (16 % octave jumps), so hand-built pitch features need more work than they're worth. Dropped.
+
+## 10. Seen circuits: per-clip yaw refinement of start/span is a dead end (other session, `f1slam-b7`)
+
+`analysis/seen_refine.py`: per seen row, grid over start shift (±30 m) and span scale (0.90–1.10) with the audio distance shape, flow yaw (HistGB trained without fold −1) vs map curvature × speed, priors 8 m / 0.03, base = A1 ends + audio path (holdout 0.9245). Holdout: SIG 0.18 → 0.9080 (−0.0166; e_start median 4.36 → 6.42 m), SIG 0.6 → −0.0040, SIG 1.2 → +0.0001 (prior only). Flow yaw is far weaker than A1 on seen clips; dropped. Assets kept: seen-clip flow features `work/flow_seen/shard_{0..11}.npz` (9,282 seen test + holdout clips, bundle format), yaw predictions `preds/seen_ref/yaw_model_preds.npz`.
+
+## 11. Seen circuits: fine frame alignment to other laps (probes, negative) (2026-12-01)
+
+Target set to LB 0.95. That needs seen test ≈ 0.957 (with unseen ≈ 0.90), i.e. start/end precision of ~1–2 m (A1: 4.6 m median). Tried aligning a clip's frames directly to other train laps' frames (each has an exact telemetry position). Train-vs-train, 25 fold-0 query clips each on Monaco and Italian, initial position = truth + A1-like error (offset sd 6 m, scale sd 2 %). Scripts in `analysis/probes/`.
+
+| method | Monaco start / end err (median) | Italian start / end err |
+|---|---|---|
+| initial guess (A1-like) | 4.0 / 8.1 m | 4.6 / 14.4 m |
+| per-frame best match per lap, 96×24 gray thumbnail NCC, median over laps (`align_probe.py`) | 3.8 / 4.9 m | 4.9 / 11.3 m |
+| whole-clip offset+scale fit, all laps (z-scored sum) (`align_probe2.py`) | 3.9 / 3.6 m | 9.3 / 8.5 m |
+| same, top-5…20 most similar laps (same car) | **2.7–2.9 / 2.7–3.1 m** | 4.7–9 / 7.6–11 m |
+| 160×40 thumbnails | same as 96×24 | same |
+| ORB + partial-affine zoom zero-crossing vs top-5 laps (`align_probe3.py`) | 3.0 / 3.0 m (per frame 2.9 m) | 5.8 / 9.3 m (per frame 5.9 m) |
+
+- Same-car laps exist (best lap affinity 0.78–0.91 vs median 0.40–0.60) and help on Monaco, but Italian (long straights, trees) doesn't improve. Errors don't average down across laps, so they're systematic per clip, not matching noise.
+- Conclusion: cross-lap visual alignment tops out near A1's own precision (~3 m on good tracks). It is not the route to ~1 m. Dropped.
+
+## 12. Seen circuits: fine frame alignment at scale (`src/thumbs.py`, `src/frame_align.py`) (2026-12-01)
+
+Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
+- `src/thumbs.py` (`hpc/f1b_thumbs.sbatch`, 16 shards): 96×24 gray scenery-band thumbnails for every frame, 15,240 train + 10,440 test clips, 24 GB at `work/thumbs_u8`.
+- `src/frame_align.py` (`hpc/f1b_align.sbatch`, 20 tracks × 3 chunks): for each query, NCC of its frames against other laps' frames (telemetry positions) over an offset ±30 m × scale 0.96–1.04 grid. Laps are ranked by best NCC (same car / camera first) and the top-K surfaces averaged. OOF queries skip their own lap and the holdout laps; holdout queries skip the holdout laps.
+- First version fit the whole clip as p(k) = start + offset + scale·D(k), with D the audio distance. Monaco/Italian chunk 0 (345 / 134 OOF + holdout queries), start / end error median/mean in m:
+
+  | | Monaco start | Monaco end | Italian start | Italian end |
+  |---|---|---|---|---|
+  | A1 | 4.20 / 5.35 | 3.76 / 5.99 | 7.07 / 9.12 | 6.94 / 9.29 |
+  | whole clip, telemetry D (oracle shape), K=10 | 3.20 / 4.36 | 3.75 / 5.26 | 6.26 / 8.69 | 8.02 / 9.96 |
+  | whole clip, audio D, K=10, 50/50 with A1 | 3.91 / 5.09 | 3.95 / 5.76 | 5.33 / 8.39 | 7.10 / 9.36 |
+  | **start / end windows of 2 s (`SEG=2`), K=5, 50/50 with A1** | **3.28 / 4.59** | **3.40 / 5.15** | 6.20 / 8.16 | 7.48 / 9.00 |
+  | windows of 4 s (`SEG=4`), K=5, 50/50 | 3.38 / 4.72 | 3.81 / 5.34 | 6.02 / 7.95 | 7.21 / 8.60 |
+
+  The audio shape error over a whole clip breaks the rigid fit, so `SEG` fits the first and last 2 s separately (own offset and local scale, laps ranked per window). (Earlier "outlier" means in the 50/50 blend were an eval bug: averaging fractions across the lap seam.)
+- Full 60-task run with `SEG=2 QSTEP=2` → `preds/align_seg2full` (13,066 OOF + 2,174 holdout + test seen clips, all aligned; top-lap affinity median 0.91). Screen (`analysis/align_eval.py screen`, start/span part of the metric vs A1 ends): best K=5, w=0.5 → OOF +0.0029, holdout +0.0035. Used as stacker features (§13) rather than on its own.
+
+## 13. Seen circuits: residual stacker for start / end (`analysis/end_stack.py`) (2026-12-01)
+
+- **Why:** on v2 OOF, A1's signed end error correlates −0.39 with the car's true speed / median speed at the end (start +0.22): the HMM's median-speed prior pulls the ends. Errors also share a small bias by lap position across laps (corr 0.14–0.21). Errors of clips sharing the same frames correlate 0.90, so pooling nested clips (chains) adds little for the ends.
+- **Method:** HistGradientBoosting (absolute-error loss: the metric is linear in |error|) predicts the signed start and end errors of the v4e rows (A1 + FSFE). Features: track, fs, fe, duration, span, median-profile span for the same duration and the ratio, median speed / acceleration / curvature at both ends, audio speed *shape* at the ends against the median profile's shape. Correction = a × prediction, kept on the same side of the lap seam. OOF: trained on the other folds; holdout: trained on all OOF.
+- **Results** (v4e rows: OOF 0.9309, holdout 0.9274):
+
+  | variant | OOF gain (lap-bootstrap 95 %) | holdout gain | holdout with test-like audio noise |
+  |---|---|---|---|
+  | shape-only audio, a=1.0 | +0.0043 (+0.0040…+0.0046), every fold +0.004 | +0.0047 (+0.0040…+0.0054) | +0.0047 (scale-free) |
+  | + per-track-normalised audio distance ratio, a=1.0 | +0.0054 (+0.0050…+0.0058) | +0.0069 | +0.0046 |
+
+  | + audio-line residuals of the ends / path points (`FIT=1`), shape-only, a=1.0 | +0.0043 | +0.0047 | – |
+  | `FIT=1` + audio distance ratio trained with test-like noise (`NOISE_TR=0.02:0.03`) | +0.0047 (+0.0044…+0.0050) | +0.0058 | +0.0055 (+0.0047…+0.0063) |
+  | + six path points corrected too (`PATH_STACK=1`), shape-only | ends+path +0.0051 (path alone +0.0008) | +0.0049 (path alone +0.0002) | – |
+  | **+ frame-alignment deltas and confidences as features (`ALIGN`, §12), shape-only, a=1.0** | **+0.0056 (+0.0053…+0.0060)** | **+0.0057 (+0.0048…+0.0068)** | scale-free |
+
+  | **+ six path points (`PATH_STACK=1`), alignment features, shape-only, a=1.0 → v4g** | **+0.0067 (+0.0062…+0.0072)** | **+0.0066 (+0.0055…+0.0081)** | scale-free |
+  | same with the noise-trained audio distance ratio | +0.0069 (+0.0064…+0.0075) | – | +0.0071 |
+
+  Median errors (alignment variant): OOF start 4.55 → 4.00 m, span 6.20 → 4.93 m; holdout start 4.33 → 3.75 m, span 6.62 → 5.16 m. Trained on clean audio, the audio-distance variant loses its edge under test-like noise; trained with the same noise injected (`NOISE_TR`) it keeps it (+0.0055). Path points don't learn much (along-track point errors aren't predictable from these features). With alignment the ends alone give +0.0056 seen; adding the path points (+0.0011) brings it to +0.0067 = est-LB +0.0058, above the gate. v4g uses the shape-only variant: the noise-trained audio one is only +0.0002 better and depends more on how the test audio behaves.
+
+- **Exact-footage test rows** (`src/overlap_detect.py`): v3's overlap branch copied train labels onto test clips that share footage with a train clip, so those rows are near-exact and later corrections should skip them. Median over three probe frames of the best thumbnail NCC against all train frames of the track: other-lap train pairs max 0.994 (1,200 checks), shared footage median 0.9997. Threshold 0.995 → 638 of 7,108 seen test rows (`preds/end_stack/overlap_detect.csv`). v4e's FSFE had moved them by a median 1.0 m (other rows 2.1 m); v4g keeps their v4c values.
+
+- **v4h** (stacker on three alignment runs, `SEG` = 2 / 1 / 4 s, HGB 600 iters lr 0.03 63 leaves, ends + path): folds +0.0074 seen (CI95 +0.0069…+0.0079) → est-LB +0.0064 over v4f; holdout +0.0078. Rerun with the median speed profile built without holdout laps: same numbers (+0.0074, CI95 +0.0068…+0.0080; holdout +0.0078). That clean run is the v4h file: `output/sub/sub_v4h_endstack3.csv`, md5 3fb9b612….
+- **Leak caught (path-point windows, `QPTS=1`):** the first run gave folds +0.0195 but holdout −0.0044. Cause: the new loop `for q in QS6` overwrote the query clip id `q`, so OOF queries no longer excluded their own lap. Holdout queries skip all holdout laps anyway, which is why only OOF looked too good. Fixed (`qf`, plus an assert that every OOF / holdout query id is found), leaky outputs moved to `preds/align_seg2q_LEAKY`, rerun as `preds/align_seg2q`. v4h doesn't use this run.
+- **v4i** (v4h + the corrected path-point alignment run as features; leak check passed: its start windows equal the clean 2 s run on all 13,066 OOF / 2,174 holdout / 7,108 test clips): folds +0.0074 seen (CI95 +0.0069…+0.0080, same as v4h), holdout +0.0086 (v4h +0.0078). The path-point windows lift OOF s_path only 0.9364 → 0.9368, so this doesn't pass as a step over v4h. Not used (`preds/end_stack/sub_v4i_4align.csv` kept).
+- **Adversarial review** (3 lenses: leakage, train/test feature parity, scoring; each finding re-checked by a refuter): no material problem in v4g / v4h. Minor: the median speed profile included holdout laps (now excluded), exact-footage test rows must be kept at their copied labels at build time (done), and the holdout has been looked at for each variant (selection optimism ≈ 0.0001–0.0003).
+
+## 14. Test audio shift is per-lap (other session, `f1slam-b7`) (2026-12-01)
+
+- **Test-test chains** (`src/test_chains.py` on `work/thumbs_u8`): 2,317 exact-footage pairs link 3,609 of 7,108 seen test clips into 1,456 chains (`preds/test_chains/{pairs_test,chains_test}.csv`).
+- **Shift lives in laps the audio model never heard.** Seen test clips whose chain touches a train lap (exact footage, overlap score ≥ 0.995; 660 clips): audio / v4h span median 0.996 (IQR 0.978–1.017), holdout-like. Test-only laps (6,448 clips): median 1.0225 (IQR 0.990–1.066). v4h / A1 span median 0.998, and corr(v4h − A1, audio − A1) = 0.10, so the stacker doesn't follow the audio. The shift is in the audio.
+- **Shrinkage to the mean:** test-only laps give audio mean speed = 0.934·ref + 4.41 m/s (holdout: 0.985·ref + 0.57). Slow tracks read long (Monaco +6.7 %, Hungarian +5.1 %), fast ones short (Italian −3.3 %).
+- **Correction, leave-one-track-out, |audio − span| median on test-only seen clips:**
+
+  | correction | median | bias |
+  |---|---|---|
+  | raw | 15.9 m | +8.8 m |
+  | global ×1/1.0225 | 14.7 m | +0.1 m |
+  | per-frame affine | 15.5 m | – |
+
+  The rest is per-lap noise: within chains the log-ratio sd is 0.073, against 0.091 for chain means.
+- **For the unseen drives:** every unseen-circuit test clip is on a test-only lap, so its audio distances are probably about +2.2 % long. The sim can't show this (sim audio is train-lap audio), so `src/drive_match.py` now has `NOISE_BIAS` / `NOISE_SHRINK` (sim) and `TEST_SCALE` (test). Running sims: noisy sim + 2.25 % bias (`preds/drive_nz_bias`), noisy sim + the shrink model (`preds/drive_nz_shrink`); compare with the noisy sim without bias (0.8715 drive / 0.8858 refined).
+- **Bias sims (noisy, lap 2 % / clip 3 %):** no bias: drive 0.8715, refined 0.8858. +2.25 % global bias: 0.8641 / 0.8785 (−0.0073). Shrink model: 0.8654 / 0.8802 (−0.0056). Undoing the bias on unseen test audio is worth about 0.006–0.007 unseen, about +0.0009 LB.
+- **Which correction:** leave-one-track-out on 6,448 test-only seen clips, |audio − span| median: global ×1/1.0225 14.7 m (bias +0.1); clip-level inverse affine on the clip's own audio mean speed 15.5 m (bias −0.4). The clip mean is a noisy regressor and dividing by 0.934 amplifies it. In the 55–60 m/s band (where Dutch, Miami and São Paulo sit): global 13.3 m, inverse affine 13.9 m. **Global it is:** `TEST_SCALE=0.978` → `preds/drive_pr_ts/drive_test.csv`. Against v4f, unseen spans shrink by a median 1.1 % (the drive scale fits absorb about half), starts move a median 2.0 m (about the run-to-run noise). The `TEST_SHRINK=0.934:4.41` variant (`preds/drive_pr_tk`) is kept but not used.
+- Next on that side: fine-tune the audio model / AdaBN on test-only seen clips (pseudo-label = v4h span), validated leave-track-group-out.
+
+## 15. Unseen circuits: the drive rows lag 8–10 m (yaw model lag) → unseen stacker → v4j (2026-12-01)
+
+- **Saved the refined sim rows:** `src/drive_refine.py SAVE_REFS=1` pickles the refined rows per (variant, round) to `sim_refined_rows.pkl`. Runs: noisy (lap 2 % / clip 3 %, seed 0) `preds/drive_refs_nz` 0.8858, clean `preds/drive_refs_clean` 0.8920, noisy seed 1 `preds/drive_refs_nz1`.
+- **Bias:** on every sim circuit, unseen rows sit behind the truth by a near-constant amount. Start, end and all six path points have the same signed median (pred − true): bahrain −9…−16 m, british −4, canadian −13, hungarian −10, japanese −5, singapore −8; overall −8…−10 m. It's already in the drive baseline, identical with clean and noisy audio, and the span is unbiased (ratio 1.00).
+- **Cause:** the yaw model lags. Its yaw at t correlates best with the telemetry heading rate at t − 0.15…0.2 s on hungarian, singapore, canadian and bahrain, and at about t (0 / −0.05 s) on british and japanese. That is the same split as the offsets (0.2 s × 50–60 m/s ≈ 10–12 m). Not the map: map points at the true telemetry fraction fit best at d = 0 m on every sim circuit (s_path 0.983–0.993). The other session `f1slam-b7` suggested the flow-sampling lag.
+- **Unseen residual stacker** (`analysis/unseen_stack.py`): HGB (absolute error), no track id; features from the map's physics speed profile and curvature, the audio shape and the row; trained on all three sim runs. Check: leave-one-circuit-out on the 6 sim circuits, scored with the metric.
+
+| eval run | ends, a = 0.75 | ends + path, a = 0.5 | ends + path, a = 0.75 | ends + path, a = 1.0 |
+|---|---|---|---|---|
+| noisy seed 0 (base 0.8849) | +0.0106 | +0.0164 | **+0.0194** (all 6 circuits +0.0076…+0.0307) | +0.0184 |
+| noisy seed 1 (base 0.8872) | +0.0100 | +0.0162 | **+0.0189** (all 6 +0.0049…+0.0313) | +0.0176 |
+| constant shift only (`CONST=1`), seed 0 | +0.0072 | +0.0123 | +0.0151 | +0.0155 (british −0.0002) |
+
+  The per-clip prediction correlation is about 0, so the stacker mostly learns the shift. It beats the plain constant by about +0.004 and doesn't go negative on the low-lag circuits. **→ v4j:** v4h_ts with the unseen rows from `preds/unseen_stack/unseen_v1.csv` (a = 0.75, ends + path; test audio ×0.978 as in v4h_ts; test start shift median 8.9 m forward). It is +0.0025 LB if the test circuits lag like the sim ones (their yaw also comes from a model that never saw them), so expected LB ≈ 0.923.
+- **Seen side effect (small):** with true telemetry fractions, map points fit best shifted by −6 m on spanish (s_path 0.9705 → 0.9844) and −3 m on qatar / chinese / hungarian, +3 m on united_states; everywhere else 0. That is worth about +0.0003 LB if applied to the seen path points; not done yet.
+- Next on this side: fix the lag upstream (shift the yaw time stamps in `drive_match` before the fit, then refine) and see whether the fit likelihood can pick the lag per circuit. Also, once `f1slam-b7`'s fine-tuned test audio lands (`preds/audio_adapt/test_speed.npz`, use with `TEST_SCALE=1.0`), rerun drive_refine on it and apply the unseen stacker on top.
+
+## Running now (claims, so we don't duplicate)
+
+- Mine: nothing running.
+- `f1slam-b7` (other session): test-audio domain adaptation, i.e. fine-tuning the audio speed model on test audio with A1-span pseudo-labels. Outputs go to `preds/audio_adapt`, `work/audio_adapt`; jobs `f1a_*`. Mainly for the unseen drives. Seen rows use only the audio shape.
+- Not touching: A1 / chains / backbone fusion (Track A, yours).
+
 ## Next
 
-1. Check the per-drive fitted scales on test (does the +1.7 % audio bias get absorbed?).
-2. Per-clip refinement inside each drive: small offset and scale per clip, fitted to yaw with the stitch constraints.
-3. Gate the next candidate with the fixed holdout look before using a submission.
+1. Submit v4j (expected ≈ 0.923). Fallbacks: v4h_ts ≈ 0.921 (same seen rows, unseen rows without the lag correction), v4h ≈ 0.920.
+2. Stack v4e's path/end refit on your Track A chain rows once they're shareable. That's the main route left to 0.92: the remaining seen loss is start/end.
