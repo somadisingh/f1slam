@@ -146,6 +146,22 @@ Fold check with *telemetry* speed in place of audio (oracle, `preds/f1b_oracle/s
 
 `analysis/seen_refine.py`: per seen row, grid over start shift (±30 m) and span scale (0.90–1.10) with the audio distance shape, flow yaw (HistGB trained without fold −1) vs map curvature × speed, priors 8 m / 0.03, base = A1 ends + audio path (holdout 0.9245). Holdout: SIG 0.18 → 0.9080 (−0.0166; e_start median 4.36 → 6.42 m), SIG 0.6 → −0.0040, SIG 1.2 → +0.0001 (prior only). Flow yaw is far weaker than A1 on seen clips; dropped. Assets kept: seen-clip flow features `work/flow_seen/shard_{0..11}.npz` (9,282 seen test + holdout clips, bundle format), yaw predictions `preds/seen_ref/yaw_model_preds.npz`.
 
+## 11. Seen circuits: fine frame alignment to other laps (probes, negative) (2026-12-01)
+
+Target set to LB 0.95. That needs seen test ≈ 0.957 (with unseen ≈ 0.90), i.e. start/end precision of ~1–2 m (A1: 4.6 m median). Tried aligning a clip's frames directly to other train laps' frames (each has an exact telemetry position). Train-vs-train, 25 fold-0 query clips each on Monaco and Italian, initial position = truth + A1-like error (offset sd 6 m, scale sd 2 %). Scripts in `analysis/probes/`.
+
+| method | Monaco start / end err (median) | Italian start / end err |
+|---|---|---|
+| initial guess (A1-like) | 4.0 / 8.1 m | 4.6 / 14.4 m |
+| per-frame best match per lap, 96×24 gray thumbnail NCC, median over laps (`align_probe.py`) | 3.8 / 4.9 m | 4.9 / 11.3 m |
+| whole-clip offset+scale fit, all laps (z-scored sum) (`align_probe2.py`) | 3.9 / 3.6 m | 9.3 / 8.5 m |
+| same, top-5…20 most similar laps (same car) | **2.7–2.9 / 2.7–3.1 m** | 4.7–9 / 7.6–11 m |
+| 160×40 thumbnails | same as 96×24 | same |
+| ORB + partial-affine zoom zero-crossing vs top-5 laps (`align_probe3.py`) | 3.0 / 3.0 m (per frame 2.9 m) | 5.8 / 9.3 m (per frame 5.9 m) |
+
+- Same-car laps exist (best lap affinity 0.78–0.91 vs median 0.40–0.60) and help on Monaco, but Italian (long straights, trees) doesn't improve. Errors don't average down across laps, so they're systematic per clip, not matching noise.
+- Conclusion: cross-lap visual alignment tops out near A1's own precision (~3 m on good tracks). It is not the route to ~1 m. Dropped.
+
 ## Running now (claims, so we don't duplicate)
 
 - Nothing running on Track B. The other session (`f1slam-b7`) finished its flow extraction and seen-refine check (§10) and has stopped.
