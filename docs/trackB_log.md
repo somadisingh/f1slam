@@ -224,7 +224,9 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
   The rest is per-lap noise: within chains the log-ratio sd is 0.073, against 0.091 for chain means.
 - **For the unseen drives:** every unseen-circuit test clip is on a test-only lap, so its audio distances are probably about +2.2 % long. The sim can't show this (sim audio is train-lap audio), so `src/drive_match.py` now has `NOISE_BIAS` / `NOISE_SHRINK` (sim) and `TEST_SCALE` (test). Running sims: noisy sim + 2.25 % bias (`preds/drive_nz_bias`), noisy sim + the shrink model (`preds/drive_nz_shrink`); compare with the noisy sim without bias (0.8715 drive / 0.8858 refined).
-- Next on that side: fine-tune the audio model on test-only seen clips (pseudo-label = v4h span), validated leave-track-group-out.
+- **Bias sims (noisy, lap 2 % / clip 3 %):** no bias: drive 0.8715, refined 0.8858. +2.25 % global bias: 0.8641 / 0.8785 (−0.0073). Shrink model: 0.8654 / 0.8802 (−0.0056). Undoing the bias on unseen test audio is worth about 0.006–0.007 unseen, about +0.0009 LB.
+- **Which correction:** leave-one-track-out on 6,448 test-only seen clips, |audio − span| median: global ×1/1.0225 14.7 m (bias +0.1); clip-level inverse affine on the clip's own audio mean speed 15.5 m (bias −0.4). The clip mean is a noisy regressor and dividing by 0.934 amplifies it. In the 55–60 m/s band (where Dutch, Miami and São Paulo sit): global 13.3 m, inverse affine 13.9 m. **Global it is:** `TEST_SCALE=0.978` → `preds/drive_pr_ts/drive_test.csv`. Against v4f, unseen spans shrink by a median 1.1 % (the drive scale fits absorb about half), starts move a median 2.0 m (about the run-to-run noise). The `TEST_SHRINK=0.934:4.41` variant (`preds/drive_pr_tk`) is kept but not used.
+- Next on that side: fine-tune the audio model / AdaBN on test-only seen clips (pseudo-label = v4h span), validated leave-track-group-out.
 
 ## Running now (claims, so we don't duplicate)
 

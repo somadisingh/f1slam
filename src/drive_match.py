@@ -116,18 +116,21 @@ if _NL > 0 or _NC > 0:
     print(f"sim audio noise: lap sd {_NL}, clip sd {_NC}, seed {os.environ.get('NOISE_SEED', '0')} on {_n} clips", flush=True)
 # Test-only laps read long (f1slam-b7, docs/trackB_log.md): audio mean speed = 0.934 * true + 4.41 m/s on seen test
 # clips whose lap the model never heard (median +2.25 %). Sim: NOISE_BIAS (global, e.g. 0.0225) and / or NOISE_SHRINK
-# "a:b" (clip mean m -> a*m + b) on train clips. Test: TEST_SCALE multiplies every test clip's speed (e.g. 1/1.0225).
+# "a:b" (clip mean m -> a*m + b) on train clips. Test: TEST_SCALE multiplies every test clip's speed (e.g. 1/1.0225),
+# TEST_SHRINK "a:b" undoes the shrink per test clip.
 _NB, _NS = float(os.environ.get("NOISE_BIAS", "0")), os.environ.get("NOISE_SHRINK", "")
 _TS = float(os.environ.get("TEST_SCALE", "1"))
-if _NB or _NS or _TS != 1:
+_TK = os.environ.get("TEST_SHRINK", "")  # "a:b": undo the shrink per test clip, mean m -> (m - b) / a
+if _NB or _NS or _TS != 1 or _TK:
     _sa, _sb = (float(x) for x in _NS.split(":")) if _NS else (1.0, 0.0)
+    _ta, _tb = (float(x) for x in _TK.split(":")) if _TK else (1.0, 0.0)
     for c in sorted(SPD):
+        m = max(SPD[c].mean(), 1.0)
         if c in tr.index:
-            m = max(SPD[c].mean(), 1.0)
             SPD[c] = SPD[c] * (1 + _NB) * (_sa * m + _sb) / m
         else:
-            SPD[c] = SPD[c] * _TS
-    print(f"audio bias: sim x(1+{_NB}), sim shrink '{_NS}', test x{_TS}", flush=True)
+            SPD[c] = SPD[c] * _TS * max((m - _tb) / _ta, 1.0) / m
+    print(f"audio bias: sim x(1+{_NB}), sim shrink '{_NS}', test x{_TS}, test unshrink '{_TK}'", flush=True)
 
 
 def dist_fn(c):
