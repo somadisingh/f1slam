@@ -202,6 +202,8 @@ def decode_clip(c):
         m0 = (g0 * centres).sum()
         sd0 = np.sqrt((g0 * (centres - m0) ** 2).sum())
         out[k] = dict(ll=ll, fs=fs, fe=fe, f6=f6, fs_sd_m=sd0, span_m=(fe - fs) * L)
+        if G.get('TRAJ'):  # chain decoding (src/chain_a1.py)
+            out[k].update(tt=tt, pp=pp, pr=pr, L=L)
     return c, out
 
 

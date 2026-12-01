@@ -119,7 +119,78 @@ def clip_job(args):
         tt = np.r_[0.0, times, T]
         pp = np.maximum.accumulate(np.clip(np.r_[p0, pos, pe], 0, L))
         out[c] = dict(ll=ll, fs=pp[0] / L, fe=pp[-1] / L, f6=np.interp(QS * T, tt, pp) / L)
+        if isinstance(cid, tuple):  # a chain (GEO_CHAIN): keep the trajectory for its members
+            out[c].update(tt=tt, pp=pp, L=L)
     return cid, out
+
+
+def chain_jobs(jobs, pairs_csv):
+    """GEO_CHAIN: clips sharing exact footage (same lap, frame offsets from src/overlap_match.py) are decoded as one
+    chain. Each member's yaw (and audio speed) is put on the chain's 0.2 s grid (mean over members covering a grid
+    time); the chain job id is the tuple of (clip_id, start frame) of its members."""
+    from collections import defaultdict, deque
+    J = {j[0]: j for j in jobs}
+    pr = pd.read_csv(pairs_csv)
+    adj = defaultdict(list)
+    for a, b, o in zip(pr.clip_a, pr.clip_b, pr.offset):
+        if a in J and b in J and tuple(J[a][4]) == tuple(J[b][4]):
+            adj[a].append((b, o)); adj[b].append((a, -o))
+    pos, out, nch = {}, [], 0
+    for j in jobs:
+        s = j[0]
+        if s in pos:
+            continue
+        if s not in adj:
+            out.append(j)
+            continue
+        pos[s] = 0
+        comp, q = [s], deque([s])
+        while q:
+            x = q.popleft()
+            for y, o in adj[x]:
+                if y not in pos:
+                    pos[y] = pos[x] - o
+                    comp.append(y); q.append(y)
+        lo = min(pos[c] for c in comp)
+        mem = {c: pos[c] - lo for c in comp}
+        span = max(p + J[c][3] for c, p in mem.items())
+        tg = 0.02 + 0.2 * np.arange(int((span / 50.0 - 0.02) / 0.2) + 1)
+        has_v = all(len(J[c]) > 5 for c in comp)
+        ys, vs, n = np.zeros(len(tg)), np.zeros(len(tg)), np.zeros(len(tg))
+        for c, p in mem.items():
+            yaw, times = J[c][1], J[c][2] + p / 50.0
+            m = (tg >= times[0] - 0.1) & (tg <= times[-1] + 0.1)
+            ys[m] += np.interp(tg[m], times, yaw)
+            if has_v:
+                vs[m] += np.interp(tg[m], times, J[c][5])
+            n[m] += 1
+        k = n > 0
+        if not k.all():  # a gap would break the fixed 0.2 s step: keep the longest covered run
+            idx = np.flatnonzero(k)
+            runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+            r = max(runs, key=len)
+            k = np.zeros(len(tg), bool); k[r] = True
+        job = (tuple(sorted(mem.items())), ys[k] / n[k], tg[k], int(span), J[s][4])
+        if has_v:
+            job = job + (vs[k] / n[k],)
+        out.append(job)
+        nch += 1
+    print(f"chains: {nch} chains covering {len(pos)} clips; {len(out) - nch} single clips", flush=True)
+    return out
+
+
+def expand_chains(res, nfr):
+    out = {}
+    for cid, o in res.items():
+        if not isinstance(cid, tuple):
+            out[cid] = o
+            continue
+        for c, p in cid:
+            s0, T = p / 50.0, nfr[c] / 50.0
+            out[c] = {k: dict(ll=d["ll"] / len(cid), fs=np.interp(s0, d["tt"], d["pp"]) / d["L"],
+                              fe=np.interp(s0 + T, d["tt"], d["pp"]) / d["L"],
+                              f6=np.interp(s0 + QS * T, d["tt"], d["pp"]) / d["L"]) for k, d in o.items()}
+    return out
 
 
 def rows_from(res, choice, maps):
@@ -181,8 +252,12 @@ def main():
             ts, vs = spd[c]
             job = job + (np.interp(t_g[sl], ts, vs),)
         jobs.append(job)
+    if os.environ.get("GEO_CHAIN"):
+        jobs = chain_jobs(jobs, os.environ["GEO_CHAIN"])
     with get_context("fork").Pool(20) as pool:
         res = dict(pool.imap_unordered(clip_job, jobs, chunksize=8))
+    if os.environ.get("GEO_CHAIN"):
+        res = expand_chains(res, nfr)
     print(f"decoded {len(res)} clips", flush=True)
     pickle.dump(res, open(OUT / "geo_res.pkl", "wb"))
     # ---- sim evaluation
