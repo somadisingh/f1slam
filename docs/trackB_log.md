@@ -142,9 +142,13 @@ Sim = the two leave-3-circuits-out triples. Track-weighted score over the 6 circ
 
 Fold check with *telemetry* speed in place of audio (oracle, `preds/f1b_oracle/speed_tel.npz`): seen OOF 0.9329–0.9332 vs 0.9309 with audio (v4e). So a perfect speed model is worth ≤ +0.002 LB on seen rows. What's left on seen rows is A1's start/end (Track A). A quick harmonic-pitch probe also locks onto 60–100 Hz noise (16 % octave jumps), so hand-built pitch features need more work than they're worth. Dropped.
 
+## 10. Seen circuits: per-clip yaw refinement of start/span is a dead end (other session, `f1slam-b7`)
+
+`analysis/seen_refine.py`: per seen row, grid over start shift (±30 m) and span scale (0.90–1.10) with the audio distance shape, flow yaw (HistGB trained without fold −1) vs map curvature × speed, priors 8 m / 0.03, base = A1 ends + audio path (holdout 0.9245). Holdout: SIG 0.18 → 0.9080 (−0.0166; e_start median 4.36 → 6.42 m), SIG 0.6 → −0.0040, SIG 1.2 → +0.0001 (prior only). Flow yaw is far weaker than A1 on seen clips; dropped. Assets kept: seen-clip flow features `work/flow_seen/shard_{0..11}.npz` (9,282 seen test + holdout clips, bundle format), yaw predictions `preds/seen_ref/yaw_model_preds.npz`.
+
 ## Running now (claims, so we don't duplicate)
 
-- Nothing of mine is running. Other session on this machine (`f1slam-b7`): seen-clip flow extraction, job `f1a_flow` → `/scratch/pa2753/f1/work/flow_seen/`.
+- Nothing running on Track B. The other session (`f1slam-b7`) finished its flow extraction and seen-refine check (§10) and has stopped.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
