@@ -168,6 +168,11 @@ Test assignment: São Paulo 1,780, Miami 1,183, Dutch 369. **Gate: est-LB 0.80 �
 Submission v2: `preds/sub/sub_v2_a1_overlap_geo.csv` (A1 6,626 + overlap 482 + geometry 3,332).
 **Public LB v2: 0.87327** (+0.0746). Implied unseen-circuit test score ≈ (23·0.873 − 20·0.918)/3 ≈ 0.58 vs 0.69
 simulated → real unseen circuits are harder (assignment/position errors).
+**Speed from engine audio (2026-12-01, `src/audio_feats.py`, `src/speed_reg.py`).** 64 log-mel + pitch features at
+0.2 s, ±0.2 s context; HistGB, leave-circuits-out on 4,633 train clips: audio R² 0.80 / per-clip distance error
+median 5.0 % (flow alone 0.52 / 10.6 %; both 0.81 / 5.6 %). Audio beats video motion by 2× but is coarser than A1's
+span on seen circuits (≈ 1.7 %), so it is used where speed is unknown: the unseen-circuit geometry HMM
+(transition mean = W·v_audio(t) + (1−W)·v_physics(s)).
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.
