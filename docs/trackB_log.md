@@ -9,6 +9,7 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v3 (yours) | A1 REFINE=2 + audio geometry + pseudo-refine | 0.87686 |
 | **v4a** | v3 with the 3,332 unseen-circuit rows replaced by whole-drive matching | **0.90625** (best) |
 | v4b | v4a + seen span blended with audio distance (w = 0.6) | 0.90392 (worse, reverted) |
+| v4c (built, not submitted) | v4a + per-clip refinement in drives (`REFINE=1 R_SD=15`); `output/sub/sub_v4c_drive_refine.csv`, md5 74f0efb8… | gate: folds +0.0006, holdout +0.0009 (below the +0.005 gate) |
 
 Goal: 0.92 public.
 
