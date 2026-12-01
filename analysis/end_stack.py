@@ -18,6 +18,7 @@ env A (shrink list, default 0.5:0.75:1.0), AUD (0/1), FIT (audio-line residual f
     (OOF training audio noise "lap_sd:clip_sd"), ALIGN (frame_align output dir -> alignment features), ALIGN_KS, PATH_STACK (1: also the six path points), NOISE (holdout audio noise "lap_sd:clip_sd"), BEST_A (shrink used for the written test rows, default 0.75)
 """
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -180,25 +181,32 @@ def feats(rows, sp, dur):
     return f
 
 
-AL = None
+ALS = []  # one table per alignment run (ALIGN may list several dirs separated by ":")
 if ALIGN:
-    AL = pd.concat([pd.read_csv(f) for f in sorted(Path(ALIGN).glob("align_*.csv"))]).drop_duplicates(["clip_id", "role"])
-    AL = AL.set_index(["role", "clip_id"])
+    for d in ALIGN.split(":"):
+        a = pd.concat([pd.read_csv(f) for f in sorted(Path(d).glob("align_*.csv"))]).drop_duplicates(["clip_id", "role"])
+        ALS.append(a.set_index(["role", "clip_id"]))
 
 
 def add_align(f, rows, role):
     """Alignment deltas (m) against the current ends, with the alignment's confidence columns."""
-    if AL is None:
-        return f
-    a = AL.loc[role].reindex(rows.index) if role in AL.index.get_level_values(0) else pd.DataFrame(index=rows.index)
     Lv = rows.track.map(L).to_numpy()
-    for K in ALIGN_KS:
-        for se, col in (("s", "fraction_start"), ("e", "fraction_end")):
-            c = f"f{se}_k{K}"
-            v = a[c].to_numpy() if c in a else np.full(len(rows), np.nan)
-            f[f"al_{se}{K}"] = ((v - rows[col].to_numpy() + 0.5) % 1 - 0.5) * Lv
-    for c in ["aff1", "affmed", "n_laps"] + [f"pk_k{K}" for K in ALIGN_KS] + [f"pke_k{K}" for K in ALIGN_KS]:
-        f[f"al_{c}"] = a[c].to_numpy() if c in a else np.nan
+    for n, AL in enumerate(ALS):
+        p = "al_" if n == 0 else f"al{n}_"
+        a = AL.loc[role].reindex(rows.index) if role in AL.index.get_level_values(0) else pd.DataFrame(index=rows.index)
+        for K in ALIGN_KS:
+            for se, col in (("s", "fraction_start"), ("e", "fraction_end")):
+                c = f"f{se}_k{K}"
+                v = a[c].to_numpy() if c in a else np.full(len(rows), np.nan)
+                f[f"{p}{se}{K}"] = ((v - rows[col].to_numpy() + 0.5) % 1 - 0.5) * Lv
+        for c in ["aff1", "affmed", "n_laps"] + [f"pk_k{K}" for K in ALIGN_KS] + [f"pke_k{K}" for K in ALIGN_KS]:
+            f[f"{p}{c}"] = a[c].to_numpy() if c in a else np.nan
+        if PATH and "fq0_k1" in a:  # path-point windows (frame_align QPTS=1): delta vs the row's point i
+            for i in range(6):
+                fa = np.array([FA[c][0][i] if c in FA else np.nan for c in rows.index])
+                for K in ALIGN_KS:
+                    f[f"{p}q{i}_d{K}"] = ((a[f"fq{i}_k{K}"].to_numpy() - fa + 0.5) % 1 - 0.5) * Lv
+                    f[f"{p}q{i}_p{K}"] = a[f"pq{i}_k{K}"].to_numpy()
     return f
 
 
@@ -219,8 +227,12 @@ def true_paths(ids):
     return tp
 
 
+HP = dict(max_iter=int(os.environ.get("ITER", 300)), learning_rate=float(os.environ.get("LR", 0.05)),
+          max_leaf_nodes=int(os.environ.get("LEAF", 31)))
+
+
 def model():
-    return HistGradientBoostingRegressor(loss="absolute_error", max_iter=300, learning_rate=0.05, max_leaf_nodes=31,
+    return HistGradientBoostingRegressor(loss="absolute_error", **HP,
                                          min_samples_leaf=40, l2_regularization=1.0, categorical_features=[0],
                                          random_state=0)
 
@@ -242,8 +254,13 @@ def apply(rows, ps, pe, a):
 def pfeats(F, rows):
     """Long format: one row per (clip, path point) with the clip features + point features."""
     out = []
+    qc = [c for c in F.columns if re.match(r"^al\d*_q\d_", c)]
     for i in range(6):
-        g = F.copy()
+        g = F.drop(columns=qc)
+        for c in qc:  # this point's alignment columns under a point-independent name
+            m = re.match(r"^(al\d*_)q(\d)_(\w+)$", c)
+            if int(m.group(2)) == i:
+                g[f"{m.group(1)}qp_{m.group(3)}"] = F[c].to_numpy()
         fa = np.array([FA[c][0][i] for c in rows.index])
         Lv = rows.track.map(L).to_numpy()
         g["qi"] = i

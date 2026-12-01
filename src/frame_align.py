@@ -11,7 +11,8 @@ Database exclusions: OOF queries (fold >= 0) skip their own lap and all holdout 
 holdout laps; test queries use every train clip.
 Usage: python -u -I src/frame_align.py <data_dir> <thumbs_dir> <out_dir> <track> <chunk k> <n chunks>
 env OOF_CSV, HO_PARQUET, TEST_CSV, SPEED_OOF, SPEED_TEST (defaults under /scratch/pa2753/f1), QSTEP (3),
-    SEG (seconds; > 0 = separate start / end windows, each with its own offset and local scale)
+    SEG (seconds; > 0 = separate start / end windows, each with its own offset and local scale),
+    QPTS (1: with SEG, also windows at the six path-point times -> fq{i}_k{K})
 """
 import os
 import sys
@@ -34,6 +35,8 @@ SP_OOF = os.environ.get("SPEED_OOF", str(R / "preds/audio_speed/speed_folds.npz"
 SP_TEST = os.environ.get("SPEED_TEST", str(R / "preds/audio_speed/test_speed.npz"))
 QSTEP = int(os.environ.get("QSTEP", 3))
 SEG = float(os.environ.get("SEG", "0"))  # > 0: align start and end separately on windows of SEG seconds
+QPTS = os.environ.get("QPTS", "0") == "1"  # with SEG: also windows centred on the six path-point times (0.25..0.75 T)
+QS6 = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 KS = (1, 3, 5, 10, 20)
 DL = np.arange(-30, 30.01, 0.5)
 BS = np.round(np.arange(0.96, 1.0401, 0.005), 4)
@@ -120,6 +123,11 @@ for qi, (q, role, fs, fe) in enumerate(Q):
     if SEG > 0:  # separate short windows at the start and the end: the audio shape error over 2 s is tiny
         nf = min(n, int(SEG * 50))
         segs = [(np.arange(0, nf, QSTEP), p0, 0.0), (np.arange(n - nf, n, QSTEP), pe, D[n - 1])]
+        if QPTS:  # window around frame kq; base = audio-shape position there, d0 = D[kq] so the offset is the position
+            for q in QS6:
+                kq = min(n - 1, int(round(q * n)))
+                a0, a1 = max(0, kq - nf // 2), min(n, kq + nf // 2)
+                segs.append((np.arange(a0, a1, QSTEP), p0 + sc * D[kq], D[kq]))
     else:
         segs = [(np.arange(0, n, QSTEP), p0, 0.0)]
     grids = [base + DL[:, None, None] + (sc * BS)[None, :, None] * (D[ks] - d0)[None, None, :] for ks, base, d0 in segs]
@@ -175,7 +183,10 @@ for qi, (q, role, fs, fe) in enumerate(Q):
             rec[f"fs_k{K}"] = (st / L) % 1
             rec[f"fe_k{K}"] = (en / L) % 1
             rec[f"pk_k{K}"] = res[0][2]
-            rec[f"pke_k{K}"] = res[-1][2]
+            rec[f"pke_k{K}"] = res[1][2] if SEG > 0 else res[0][2]
+            for i in range(2, ns):
+                rec[f"fq{i - 2}_k{K}"] = ((segs[i][1] + res[i][0]) / L) % 1
+                rec[f"pq{i - 2}_k{K}"] = res[i][2]
     rows.append(rec)
     if qi % 50 == 0:
         print(f"  {qi}/{len(Q)} ({time.time() - t0:.0f} s)", flush=True)
