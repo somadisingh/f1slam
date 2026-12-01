@@ -133,6 +133,12 @@ log-likelihood → track posterior, Viterbi → fs/fe/f25…f75; contract output
 neighbours from real telemetry (8 m noise, 30 % decoy frames → median start error 3 m). Embedding jobs
 49322–49323 (2×A100 each; the 1×A100 pool failed to power up nodes) → localise job 49324. Note: test retrieval also hits train frames that are the same footage
 (X1, 10.3 % of test), so OOF slightly understates test accuracy for those clips.
+*First real result (smoke, 2026-12-01, `logs/a1_smoke.log`; database = shard 3 only, ¼ of train frames):*
+OOF track-weighted **0.904** (folds 0.906–0.910), seen-track ID **100 %** on every track, frame top-1 track 99.97 %,
+start median 5.5 m (p90 18 m), span median 7.5 m (s_span 0.83 — the weakest term), path median 1.5 %. PCA keeps
+53 % variance at 512-d. kNN on CPU takes ~5 s/fold, so localise runs on the CPU partition. Implication: with the
+3 video-less circuits at 0, the leaderboard ceiling of A1 alone is ≈ 20/23 × 0.92 ≈ 0.80 → Track B4 is the
+biggest lever; span (B2 / audio) the second.
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.

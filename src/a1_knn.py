@@ -50,8 +50,9 @@ for f in (0, 1, 2, 3, 4, -1, 99):
     if not len(q):
         continue
     DB = Xg[torch.from_numpy(db).to(DEV)]
-    for b in range(0, len(q), 4096):  # 4096 x ~670k fp16 sims = 5.5 GB
-        qq = q[b:b + 4096]
+    CH = 4096 if DEV == "cuda" else 1024  # GPU: 4096 x ~670k fp16 = 5.5 GB; CPU: fp32, keep RAM < 3 GB
+    for b in range(0, len(q), CH):
+        qq = q[b:b + CH]
         s, j = (Xg[torch.from_numpy(qq).to(DEV)] @ DB.T).topk(K, dim=1)
         j = db[j.cpu().numpy()]
         nbr_track[qq], nbr_frac[qq], nbr_sim[qq] = ftrack[j], ffrac[j], s.cpu().numpy().astype(np.float16)

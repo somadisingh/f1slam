@@ -1,12 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=f1a1loc
-#SBATCH --partition=c24m170-a100-2
-#SBATCH --gres=gpu:2
+#SBATCH --partition=n2c48m24
 #SBATCH --cpus-per-task=24
-#SBATCH --mem=160G
+#SBATCH --mem=22G
 #SBATCH --time=02:00:00
 #SBATCH --output=/scratch/ss20288/f1/logs/a1loc_%j.out
-# A1: PCA -> lap-grouped kNN -> per-track HMM -> OOF eval + test submission.
+# A1 (CPU is enough: kNN ~5 s/fold on a quarter of the data): PCA -> lap-grouped kNN -> per-track HMM -> OOF eval + test submission.
 #   env -u SLURM_GET_USER_ENV sbatch -A <account> --dependency=afterok:<embed jobs> hpc/a1_localise.sbatch
 # STAGES (default "pca knn hmm") and HMM_ARGS (e.g. "BETA=30 SIG=2") can be overridden via --export.
 set -euo pipefail
