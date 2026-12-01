@@ -19,7 +19,8 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4j (built; superseded by v4k) | v4h_ts + unseen rows corrected by the unseen residual stacker (§15: unseen rows sit 8–10 m behind truth because the yaw model lags; HGB trained on the simulated triples, ends + path points, a = 0.75); `output/sub/sub_v4j_unseenstack.csv`, md5 7ad1ba6f… | seen part = v4h. Unseen: leave-one-circuit-out on the 6 sim circuits +0.0194 / +0.0189 sim (two noise seeds), positive on all 6 circuits → +0.0025 LB → expected LB ≈ 0.923 |
 | v4k (built; superseded by v4l) | v4h seen rows + unseen rows rebuilt with the yaw lag fixed upstream (`YAW_LAG=0.15`) on `f1slam-b7`'s fine-tuned test audio (`TEST_SCALE=1.0`), then the unseen stacker retrained on lag-fixed sim rows (ends + path, a = 0.5) (§16); `output/sub/sub_v4k_ftlag_stack.csv`, md5 b160e1ae… | seen part = v4h. Unseen sim (noisy, leave-one-circuit-out): 0.9041 / 0.9055 vs v4j's 0.9044 / 0.9061, same within noise. On top of that come the fine-tuned audio (leave-group-out 15.6 → 11.4 m) and no 0.978 over-shrink on the 55–60 m/s band; neither is sim-checkable → expected LB ≈ 0.923–0.924 |
 | v4k0 (built, fallback) | v4k without the stacker (lag fix + fine-tuned audio only); `output/sub/sub_v4k0_ftlag.csv`, md5 02d77294… | unseen sim 0.8981 / 0.8992 (lag fix alone +0.0123 over the unfixed refine) → expected ≈ 0.922 |
-| **v4l (built, ready to submit)** | seen: path_audio with `RATE=1` (audio distance → track fraction through a learned per-location rate, §18) + the v4h stacker. Unseen: per-circuit yaw lags (dutch 0.15 / miami 0.21 / são paulo 0.30 s, `f1slam-b7`'s apex statistic, §19) + fine-tuned audio + unseen stacker a = 0.5. Plus the lap-seam fix (§20); `output/sub/sub_v4l_rate_lagc_seam.csv`, md5 4084128f… | seen: folds 0.9386 vs v4h 0.9382, holdout 0.9360 vs 0.9352. Unseen sim 0.9052 / 0.9056 vs v4k 0.9041 / 0.9055. Seam fix: crossing rows 0.73 → 0.95 (OOF), 0.82 → 0.97 (holdout). Each piece is small and positive → expected LB ≈ 0.924 |
+| v4l (built; superseded by v4m) | seen: path_audio with `RATE=1` (audio distance → track fraction through a learned per-location rate, §18) + the v4h stacker. Unseen: per-circuit yaw lags (dutch 0.15 / miami 0.21 / são paulo 0.30 s, `f1slam-b7`'s apex statistic, §19) + fine-tuned audio + unseen stacker a = 0.5. Plus the lap-seam fix (§20); `output/sub/sub_v4l_rate_lagc_seam.csv`, md5 4084128f… | seen: folds 0.9386 vs v4h 0.9382, holdout 0.9360 vs 0.9352. Unseen sim 0.9052 / 0.9056 vs v4k 0.9041 / 0.9055. Seam fix: crossing rows 0.73 → 0.95 (OOF), 0.82 → 0.97 (holdout). Each piece is small and positive → expected LB ≈ 0.924 |
+| **v4m (built, ready to submit)** | v4l + `f1slam-b7`'s partial train-footage anchors on 514 seen test rows (start/end blended with the anchor-implied start/end, `REL=0.02 SB=3`, path points moved along the map with the new ends, §21); `output/sub/sub_v4m_anchor.csv`, md5 47725776… | gate on our own end-stacked OOF rows (the v4l seen base): partial-footage clips 0.9322 → 0.9373, track-weighted +0.0046, lap-bootstrap 95 % CI [+0.0033, +0.0060], 17/19 tracks up. Covers 514 of 7,108 seen rows → about +0.0003 LB → expected ≈ 0.924 |
 
 Goal: 0.92 public.
 
@@ -299,13 +300,22 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - Fix (`analysis/seam_fix.py`): move each crossing row to the side holding most of it, keeping its span; path points unchanged. On rows with truth: OOF crossing rows (3) clip score 0.728 → 0.952, holdout (2) 0.816 → 0.965. Test: 5 rows in v4l (dutch, austrian, chinese, são paulo, las vegas), 7 in v4k. Worth about +0.0003 LB.
 - `analysis/build_sub_seen_unseen.py`: seen rows from a stacker output + unseen rows from a csv, exact-footage rows kept at v4c, validator.
 
+## 21. Partial train-footage anchors on seen rows (2026-12-01)
+
+- `f1slam-b7` built `src/anchor_seen.py`: thumbnail NCC of each seen test clip against all train frames of its circuit. Frames with NCC ≥ 0.995 sit on train footage, so their track fraction is known (anchor error vs telemetry: median 0 m, p99 2.5 m). 514 of the 6,470 seen test rows outside the 638 exact-footage rows get ≥ 3 anchors.
+- v1 (anchor-implied ends extended by audio distance, path points moved too) lost on partial clips: 0.9176 vs 0.9251. Dropped.
+- v2: blend the base start/end with the anchor-implied start/end by inverse variance (anchor sd = 1 m + 0.02 · audio distance from the nearest anchor, base sd 3 m); path points move along the map only by the change in ends.
+- Gate on our own base (the peer validated on A1 OOF rows): reran val with `preds/end_stack/oof_rows_v4r.csv` (v4l's seen pipeline, folds) as base, reusing the peer's val anchors (`work/anchor_gate`). Partial-footage clips (1,463 with anchors): best setting is the same (rel 0.02, sb 3, path off), 0.9322 → 0.9373; track-weighted +0.0046, lap-bootstrap 95 % CI [+0.0033, +0.0060]; 17/19 tracks up (chinese −0.001, emilia-romagna −0.005). 7 % of clips lose > 0.02, 18 % gain > 0.02. Moving the interior path points to the anchors still loses (−0.001…−0.007).
+- Test: reran the blend on v4l's seen rows (`work/anchor_v4l`, reusing the peer's test anchors) → 514 rows replaced (`analysis/merge_anchor_rows.py`), then the seam fix (1 austrian row now crossed the lap line; fixed). Validator OK. `output/sub/sub_v4m_anchor.csv`, md5 47725776….
+- Size: 514 of 7,108 seen rows × +0.005 × 20/23 ≈ +0.0003 LB.
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: nothing running.
-- `f1slam-b7` (other session): partial train-footage anchors for seen test clips (frames matching train footage at NCC ≥ 0.995 give exact positions; `preds/anchor*`, `work/anchor*`, jobs `f1n_*`). Its test-audio adaptation (§16) and lag selection (§19) are done.
+- `f1slam-b7` (other session): free. Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
 
-1. Submit v4l (expected ≈ 0.924). Fallbacks: v4k ≈ 0.923–0.924, v4j ≈ 0.923, v4h_ts ≈ 0.921.
+1. Submit v4m (expected ≈ 0.924). Fallbacks: v4l ≈ 0.924, v4k ≈ 0.923–0.924, v4j ≈ 0.923.
 2. Stack v4e's path/end refit on your Track A chain rows once they're shareable. That's the main route left to 0.92: the remaining seen loss is start/end.
