@@ -9,6 +9,7 @@ Validation: the two simulated triples (initial placements from the same geometry
 official metric before and after each round.
 Usage: env/bin/python -u -I src/pseudo_refine.py <data_dir> <emb_dir> <geo_dir> <openset_dir> <out_dir>
 """
+import os
 import pickle
 import sys
 from multiprocessing import get_context
@@ -114,17 +115,25 @@ def main():
             T = tr.at[cid, "duration_s"]
             tp[cid] = (np.c_[np.interp(QS * T, g.t_s, full[:, 0]), np.interp(QS * T, g.t_s, full[:, 1])], full)
         s, per = score(pred, tr, L, tp)
+        per.assign(label=label).to_parquet(OUT / f"sim_per_{label.replace(' ', '_')}_{gi_[0]}.parquet")
         ok = per.ok
         print(f"  [{label}] score {s:.4f}, circuit acc {ok.mean():.3f}, start med {per.e_start[ok].median():.1f} m, "
               f"span med {per.e_span[ok].median():.1f} m, s_start {per.s_start[ok].mean():.3f}, "
               f"s_span {per.s_span[ok].mean():.3f}, s_path {per.s_path[ok].mean():.3f}", flush=True)
         return s
 
+    gi_ = [0]
     for gi, tri in enumerate(TRIPLES):
+        gi_[0] = gi
         sim = {c: o for c, o in res.items() if c in tr.index and tr.at[c, "track"] in tri}
         gr = pd.read_csv(OS / f"sim_groups_{gi}.csv").set_index("clip_id").group
         gr = gr[gr.index.isin(sim.keys())]
-        F = frag_stats(sim, gr, list(tri), L)
+        # circuit assignment: from this run's geometry, or held fixed from another run (ASSIGN_GD = its geo dir),
+        # so that only the positions change -- mirrors the test set, where the assignment is unchanged
+        ag = Path(os.environ["ASSIGN_GD"]) if os.environ.get("ASSIGN_GD") else None
+        res_a = pickle.load(open(ag / "geo_res.pkl", "rb")) if ag else res
+        sim_a = {c: res_a[c] for c in sim if c in res_a}
+        F = frag_stats(sim_a, gr[gr.index.isin(sim_a.keys())], list(tri), L)
         a = search(F, list(tri), {})
         preds = {x: dict(track=a[f], **{k: sim[x][a[f]][k] for k in ("fs", "fe", "f6")}) for f in F for x in F[f]["clips"]}
         print(f"[sim {tri}]", flush=True)
@@ -133,6 +142,8 @@ def main():
             preds = refine_round(preds, z, pos_of, maps, prof)
             evaluate(preds, f"refined round {r + 1}")
     # test
+    if os.environ.get("SIM_ONLY"):
+        return
     geo = pd.read_csv(GD / "geo_test_assigned.csv").set_index("clip_id")
     preds = {c: dict(track=geo.at[c, "track"], **{k: res[c][geo.at[c, "track"]][k] for k in ("fs", "fe", "f6")})
              for c in geo.index}

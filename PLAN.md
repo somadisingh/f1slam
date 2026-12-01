@@ -173,6 +173,7 @@ simulated → real unseen circuits are harder (assignment/position errors).
 median 5.0 % (flow alone 0.52 / 10.6 %; both 0.81 / 5.6 %). Audio beats video motion by 2× but is coarser than A1's
 span on seen circuits (≈ 1.7 %), so it is used where speed is unknown: the unseen-circuit geometry HMM
 (transition mean = W·v_audio(t) + (1−W)·v_physics(s)).
+**v3 candidate (2026-12-01).** GEO_W = 0.5 + pseudo-label refine (`src/pseudo_refine.py`, 2 rounds), circuit assignment held at v2's (`ASSIGN_GD`), plus A1 REFINE=2 on seen tracks. `src/gate.py`: est-LB +0.0070 on folds (lap-bootstrap CI +0.0062…+0.0078; unseen sim 0.694 → 0.741, seen 0.9226 → 0.9236) and +0.0070 on the holdout (seen flat, unseen holdout laps 0.688 → 0.742). **Gate passes** → `preds/sub/sub_v3_a1r2_overlap_geo05ref.csv`; expected LB ≈ 0.880.
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.
