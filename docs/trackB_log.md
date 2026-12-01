@@ -1,0 +1,64 @@
+# Track B log (Preyansh)
+
+Running notes on Track B work so both of us can see what's live. Newest first. LB numbers are in `docs/holdout_log.md`.
+
+## Status (2026-12-01)
+
+| Sub | What | LB |
+|---|---|---|
+| v3 (yours) | A1 REFINE=2 + audio geometry + pseudo-refine | 0.87686 |
+| **v4a** | v3 with the 3,332 unseen-circuit rows replaced by whole-drive matching | **0.90625** (best) |
+| v4b | v4a + seen span blended with audio distance (w = 0.6) | 0.90392 (worse, reverted) |
+
+Goal: 0.92 public.
+
+## 1. Whole-drive matching for the unseen circuits (`src/drive_match.py`) → v4a
+
+The idea: many test clips come from the same continuous drive, so stitch them into long drives first, then fit each drive to a map once.
+
+1. **Stitch.** Frame kNN on your A1 features (`a1_features_unseen_and_sim.npz`, MegaLoc PCA-512, cosine ≥ 0.80, K = 10) among the pooled clips. Each matched frame pair gives a relative offset between two clips, using distance driven from audio: `p_j − p_i = d_i(t_a) − d_j(t_b)`. Then robust per-pair median, connected components, and least squares for clip start positions, with outlier edges dropped.
+   - Feasibility probe (`analysis/stitch_probe.py`): matches are 100 % same-circuit; |Δpos| median 4.5 m.
+2. **Rigid fit per drive.** Yaw rate from the flow-feature HistGB (same recipe as `src/geo_match.py`) is compared against map curvature × audio speed, `yaw ~ N(κ_c(o + a·s)·v, 0.18²)`. All offsets are scored at once by FFT circular correlation, with scale `a ∈ [0.97, 1.03]`. Best circuit and offset per drive.
+3. Clips in no drive (< 3 clips) fall back to `geo_res.pkl` fragment argmax.
+
+**Simulation** (your two triples; yaw model and audio both trained without the triple's circuits):
+
+| | v2 geo | v3 | drive |
+|---|---|---|---|
+| hungarian / singapore / british | 0.695 | – | 0.861 |
+| japanese / canadian / bahrain | 0.682 | – | 0.843 |
+| both (track-weighted, via `src/gate.py`) | 0.689 | 0.741 | 0.879 (folds) |
+
+- Drive circuit choice is 100 % correct (62/62 drives) vs 78–93 % for geometry. In-drive start error median 11–16 m.
+- **Test:** 3,323 of 3,332 clips sit in 21 drives. Counts: São Paulo 1,750 (organiser says 1,747), Miami 1,139, Dutch 443. 651 clips change circuit vs v3.
+- Gate (`src/gate.py`, base v3): folds +0.0180 (CI +0.0173…+0.0186). The holdout look was invalid at first because the LOCO audio had no speeds for holdout laps; fixed in `src/audio_speed.py` (LOCO now also predicts the held-out circuits' holdout laps, never trains on them). Rerun pending.
+- LB 0.90625 (+0.0294, more than the estimate).
+
+## 2. Audio speed model (`src/audio_mel.py`, `src/audio_speed.py`)
+
+Separate from your `src/audio_feats.py` / `src/speed_reg.py`; renamed to avoid the clash.
+
+- **Input:** 128 log-mel at 50 Hz (aligned to telemetry). Model: dilated 1-D CNN predicting speed per 20 ms frame; L1 vs telemetry.
+- **Distance error** (median): folds 5.8 m (1.5 %); holdout 4.4 m (1.1 %); leave-circuits-out (unseen circuits) larger, with bias about +3.5–4 m on the sim triples.
+- **Outputs on Torch** under `/scratch/pa2753/f1/preds/audio_speed/`:
+  - `test_speed.npz`: holdout + test, 3 seeds.
+  - `speed_folds.npz`
+  - `speed_loco{0,1}.npz`: the sim triples.
+- **Warning: test audio runs long.** On seen-circuit test clips, audio distance ÷ A1 span has median **1.017** (|diff| median 14.4 m). On holdout it's 1.000 (7.7 m). So test audio has a domain shift, which is why v4b lost on LB despite +0.0035 on holdout. Don't blend raw audio distance into seen spans. Drive matching has a per-drive scale term that may absorb this; I'm checking the fitted scales now.
+
+## 3. Other findings
+
+- **Sim loss breakdown** (`analysis/sim_breakdown.py`): on unseen circuits the biggest loss was span (s_span ≈ 0.48 vs 0.86 seen). Fixing the circuit alone was worth only +0.06.
+- **Seen span blend** (`analysis/audio_seen_blend.py`): OOF +0.0026, holdout +0.0035, LB −0.0023 (see the warning above).
+- **Submission builder:** `analysis/build_v4.py` (v3 CSV + drive rows, optional `SPAN_W`).
+
+## 4. Compute helpers
+
+- `hpc/race_submit.sh cpu|gpu <sbatch>`: submits the same job under all 5 Torch accounts. The first to start wins and the rest are cancelled (`hpc/race_run.sh`).
+- Sbatch files: `hpc/drive_match.sbatch` (MODE=sim|test), `hpc/audio_*.sbatch`, `hpc/stitch_probe.sbatch`.
+
+## Next
+
+1. Check the per-drive fitted scales on test (does the +1.7 % audio bias get absorbed?).
+2. Per-clip refinement inside each drive: small offset and scale per clip, fitted to yaw with the stitch constraints.
+3. Gate the next candidate with the fixed holdout look before using a submission.

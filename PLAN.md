@@ -184,6 +184,8 @@ leave-3-tracks-out folds; X0 (are confident test positions inside the train cove
 
 ## 6. Track B — motion, geometry and the test-only circuits (owner: teammate)
 
+> Live Track B work log (methods, results, files, what's running): `docs/trackB_log.md`.
+
 Goal: distance error ≤ 2 %, heading profile good enough for geometry, unseen-circuit ID ≥ 80 %, and a
 complete submission from motion + maps alone (no appearance model needed).
 
