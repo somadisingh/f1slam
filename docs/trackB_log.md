@@ -162,9 +162,40 @@ Target set to LB 0.95. That needs seen test ≈ 0.957 (with unseen ≈ 0.90), i.
 - Same-car laps exist (best lap affinity 0.78–0.91 vs median 0.40–0.60) and help on Monaco, but Italian (long straights, trees) doesn't improve. Errors don't average down across laps, so they're systematic per clip, not matching noise.
 - Conclusion: cross-lap visual alignment tops out near A1's own precision (~3 m on good tracks). It is not the route to ~1 m. Dropped.
 
+## 12. Seen circuits: fine frame alignment at scale (`src/thumbs.py`, `src/frame_align.py`) (2026-12-01)
+
+Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
+- `src/thumbs.py` (`hpc/f1b_thumbs.sbatch`, 16 shards): 96×24 gray scenery-band thumbnails for every frame, 15,240 train + 10,440 test clips, 24 GB at `work/thumbs_u8`.
+- `src/frame_align.py` (`hpc/f1b_align.sbatch`, 20 tracks × 3 chunks): for each query, NCC of its frames against other laps' frames (telemetry positions) over an offset ±30 m × scale 0.96–1.04 grid. Laps are ranked by best NCC (same car / camera first) and the top-K surfaces averaged. OOF queries skip their own lap and the holdout laps; holdout queries skip the holdout laps.
+- First version fit the whole clip as p(k) = start + offset + scale·D(k), with D the audio distance. Monaco/Italian chunk 0 (345 / 134 OOF + holdout queries), start / end error median/mean in m:
+
+  | | Monaco start | Monaco end | Italian start | Italian end |
+  |---|---|---|---|---|
+  | A1 | 4.20 / 5.35 | 3.76 / 5.99 | 7.07 / 9.12 | 6.94 / 9.29 |
+  | whole clip, telemetry D (oracle shape), K=10 | 3.20 / 4.36 | 3.75 / 5.26 | 6.26 / 8.69 | 8.02 / 9.96 |
+  | whole clip, audio D, K=10, 50/50 with A1 | 3.91 / 5.09 | 3.95 / 5.76 | 5.33 / 8.39 | 7.10 / 9.36 |
+  | **start / end windows of 2 s (`SEG=2`), K=5, 50/50 with A1** | **3.28 / 4.59** | **3.40 / 5.15** | 6.20 / 8.16 | 7.48 / 9.00 |
+  | windows of 4 s (`SEG=4`), K=5, 50/50 | 3.38 / 4.72 | 3.81 / 5.34 | 6.02 / 7.95 | 7.21 / 8.60 |
+
+  The audio shape error over a whole clip breaks the rigid fit, so `SEG` fits the first and last 2 s separately (own offset and local scale, laps ranked per window). (Earlier "outlier" means in the 50/50 blend were an eval bug: averaging fractions across the lap seam.)
+- Full 60-task run with `SEG=2 QSTEP=2` → `preds/align_seg2full` (running). Next: `analysis/align_eval.py` screen, then FSFE + the end stacker (§13) on top, then gate.
+
+## 13. Seen circuits: residual stacker for start / end (`analysis/end_stack.py`) (2026-12-01)
+
+- **Why:** on v2 OOF, A1's signed end error correlates −0.39 with the car's true speed / median speed at the end (start +0.22): the HMM's median-speed prior pulls the ends. Errors also share a small bias by lap position across laps (corr 0.14–0.21). Errors of clips sharing the same frames correlate 0.90, so pooling nested clips (chains) adds little for the ends.
+- **Method:** HistGradientBoosting (absolute-error loss: the metric is linear in |error|) predicts the signed start and end errors of the v4e rows (A1 + FSFE). Features: track, fs, fe, duration, span, median-profile span for the same duration and the ratio, median speed / acceleration / curvature at both ends, audio speed *shape* at the ends against the median profile's shape. Correction = a × prediction, kept on the same side of the lap seam. OOF: trained on the other folds; holdout: trained on all OOF.
+- **Results** (v4e rows: OOF 0.9309, holdout 0.9274):
+
+  | variant | OOF gain (lap-bootstrap 95 %) | holdout gain | holdout with test-like audio noise |
+  |---|---|---|---|
+  | shape-only audio, a=1.0 | +0.0043 (+0.0040…+0.0046), every fold +0.004 | +0.0047 (+0.0040…+0.0054) | +0.0047 (scale-free) |
+  | + per-track-normalised audio distance ratio, a=1.0 | +0.0054 (+0.0050…+0.0058) | +0.0069 | +0.0046 |
+
+  Median errors: OOF start 4.55 → 4.29 m, span 6.20 → 5.11 m; holdout span 6.62 → 5.44 m. The audio-distance variant loses its edge under test-like audio noise, so shape-only is the safer one. Folds est-LB is 20/23 × 0.0043 = +0.0037, just under the +0.005 gate; adding audio-fit residual features next.
+
 ## Running now (claims, so we don't duplicate)
 
-- Nothing running on Track B. The other session (`f1slam-b7`) finished its flow extraction and seen-refine check (§10) and has stopped.
+- `f1b_align` array (60 tasks, `preds/align_seg2full`) and `f1b_endstack` jobs (`preds/end_stack`), both mine.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next

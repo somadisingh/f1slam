@@ -1,0 +1,280 @@
+"""Residual stacker for seen-circuit start/end: predict the signed start and end errors (metres) of a row set from
+features available at test time, then subtract a shrunk prediction.
+
+Why: A1's ends are pulled toward the median-speed behaviour of its HMM. On v2 OOF the signed end error correlates
+-0.39 with the car's true speed / median speed at the end (start +0.22), and errors at the same predicted lap position
+share a small bias across laps (corr 0.14-0.21). Both are learnable from the row itself, the map's median speed
+profile and the audio speed *shape* (the audio scale is biased on test, so only optional, normalised per track).
+
+Features: track, fs, fe, duration, predicted span, median-profile span for the same duration from fs and the ratio,
+median speed / acceleration / curvature at fs and fe, audio speed shape at the ends (first / last 0.4 s over the clip
+mean) against the median profile's shape, optional per-track-normalised audio distance ratio (AUD=1).
+Model: HistGradientBoosting (absolute error: the metric is linear in |error|), targets clipped to +-25 m.
+OOF: trained on the other folds (fold column of the rows). Holdout / test: trained on all OOF rows.
+usage: python analysis/end_stack.py <data> <oof_rows.csv> <speed_folds.npz> <ho_rows.csv> <test_speed.npz>
+           [<test_rows.csv> <out.csv>]
+  rows = analysis/path_audio.py ROWS_OUT output (clip_id, track, fraction_start, fraction_end, x1..y6 [, fold])
+env A (shrink list, default 0.5:0.75:1.0), AUD (0/1), FIT (audio-line residual features, default 1), NOISE_TR
+    (OOF training audio noise "lap_sd:clip_sd"), NOISE (holdout audio noise "lap_sd:clip_sd"), BEST_A (shrink used for the written test rows, default 0.75)
+"""
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import HistGradientBoostingRegressor
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from metric import score  # noqa: E402
+from submission import track_csv  # noqa: E402
+from speed_from_map import resample  # noqa: E402
+
+DATA = Path(sys.argv[1])
+OOF_ROWS, SP_OOF, HO_ROWS, SP_TEST = sys.argv[2:6]
+TEST_ROWS, OUT = (sys.argv[6], sys.argv[7]) if len(sys.argv) > 7 else (None, None)
+AS = [float(a) for a in os.environ.get("A", "0.5:0.75:1.0").split(":")]
+AUD = os.environ.get("AUD", "0") == "1"
+BEST_A = float(os.environ.get("BEST_A", "0.75"))
+FIT = os.environ.get("FIT", "1") == "1"  # audio-line residual features
+NOISE_TR = [float(x) for x in os.environ.get("NOISE_TR", "0:0").split(":")]  # train-time audio noise for the ad feature
+QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
+COLS = [c for k in range(1, 7) for c in (f"x{k}", f"y{k}")]
+BIN = 2.0
+
+tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
+fo = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id")
+NOISE = [float(x) for x in os.environ.get("NOISE", "0:0").split(":")]  # holdout audio noise (lap sd, clip sd)
+tracks = sorted(tr.track.unique())
+L = {t: resample(DATA, t)[1] for t in tracks}
+tel = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "t_s", "track_fraction", "speed_mps", "x_m", "y_m"])
+tel["track"] = tel.clip_id.map(tr.track)
+
+# ---------------- median speed profile, cumulative median time, curvature per track
+PROF = {}
+for t, g in tel.groupby("track"):
+    nb = int(np.ceil(L[t] / BIN))
+    b = np.minimum((g.track_fraction.to_numpy() % 1 * nb).astype(int), nb - 1)
+    v = pd.Series(g.speed_mps.to_numpy()).groupby(b).median().reindex(range(nb))
+    v = v.interpolate(limit_direction="both").to_numpy()
+    v = np.maximum(v, 5.0)
+    tc = np.r_[0.0, np.cumsum(BIN / v)]  # time to reach bin edge k
+    m = pd.read_csv(track_csv(DATA, t))
+    f, xy = m.fraction.to_numpy(), m[["x_m", "y_m"]].to_numpy()
+    s = (np.arange(nb) + 0.5) / nb
+    px, py = np.interp(s, f, xy[:, 0], period=1), np.interp(s, f, xy[:, 1], period=1)
+    hd = np.unwrap(np.arctan2(np.gradient(np.r_[py, py[:10]])[:nb], np.gradient(np.r_[px, px[:10]])[:nb]))
+    k = 5
+    curv = (np.roll(hd, -k) - np.roll(hd, k)) / (2 * k * BIN)
+    curv = (curv + np.pi / (k * BIN)) % (2 * np.pi / (k * BIN)) - np.pi / (k * BIN)
+    PROF[t] = (nb, v, tc, curv)
+
+
+def at(t, fr, arr):
+    nb = PROF[t][0]
+    return arr[np.minimum((np.mod(fr, 1) * nb).astype(int), nb - 1)]
+
+
+def med_span(t, fs, T):
+    """Distance (m) the median-speed car covers in T seconds from fs; and median time for a given distance."""
+    nb, v, tc, _ = PROF[t]
+    tc2 = np.r_[tc, tc[-1] + tc[1:]]  # two laps
+    s0 = np.mod(fs, 1) * nb
+    t0 = np.interp(s0, np.arange(len(tc2)), tc2)
+    s1 = np.interp(t0 + T, tc2, np.arange(len(tc2)))
+    return (s1 - s0) * BIN
+
+
+def med_time(t, fs, span_m):
+    nb, v, tc, _ = PROF[t]
+    tc2 = np.r_[tc, tc[-1] + tc[1:]]
+    s0 = np.mod(fs, 1) * nb
+    return np.interp(s0 + span_m / BIN, np.arange(len(tc2)), tc2) - np.interp(s0, np.arange(len(tc2)), tc2)
+
+
+MAPS = {}
+
+
+def mp(t):
+    if t not in MAPS:
+        m = pd.read_csv(track_csv(DATA, t))
+        f, xy = m.fraction.to_numpy(), m[["x_m", "y_m"]].to_numpy()
+        fd = np.linspace(0, 1, 20001)
+        MAPS[t] = (fd, np.c_[np.interp(fd, f, xy[:, 0], period=1), np.interp(fd, f, xy[:, 1], period=1)])
+    return MAPS[t]
+
+
+def proj(t, p, fs, fe):
+    """Map xy points to unwrapped fractions near [fs, fe] (as in analysis/path_audio.py)."""
+    fd, xyd = mp(t)
+    w = fe - fs
+    base = np.linspace(fs - 0.3 * w - 0.002, fe + 0.3 * w + 0.002, 3000)
+    c = np.mod(base, 1)
+    cx = np.c_[np.interp(c, fd, xyd[:, 0]), np.interp(c, fd, xyd[:, 1])]
+    return np.array([base[np.argmin(((cx - q) ** 2).sum(1))] for q in p])
+
+
+def prof(v):
+    tt = np.arange(len(v) + 1) * 0.02
+    D = np.r_[0.0, np.cumsum(v) * 0.02]
+    return np.interp(QS * tt[-1], tt, D) / max(D[-1], 1e-6)
+
+
+def load_speed(p, split=None):
+    z = np.load(p)
+    off = z["offsets"]
+    sp = z["split"] if "split" in z.files else None
+    return {c: z["speed"][off[i]:off[i + 1]].astype(np.float64) for i, c in enumerate(z["clip_ids"])
+            if split is None or sp is None or sp[i] == split}
+
+
+def feats(rows, sp, dur):
+    out = []
+    for cid, r in rows.iterrows():
+        t = r.track
+        fs, fe = r.fraction_start, r.fraction_end
+        T = dur[cid]
+        span = ((fe - fs) % 1) * L[t]
+        ms = med_span(t, fs, T)
+        mt = med_time(t, fs, span)
+        nb, v, tc, curv = PROF[t]
+        d = dict(clip_id=cid, trk=tracks.index(t), fs=fs, fe=fe, T=T, span=span, ms=ms, r_a1=span / max(ms, 1),
+                 r_t=mt / T, v_s=at(t, fs, v), v_e=at(t, fe, v), k_s=at(t, fs, curv), k_e=at(t, fe, curv),
+                 a_s=at(t, fs + 20 / L[t], v) - at(t, fs - 20 / L[t], v),
+                 a_e=at(t, fe + 20 / L[t], v) - at(t, fe - 20 / L[t], v))
+        vbar = ms / T
+        a = sp.get(cid)
+        if a is not None and len(a) > 40:
+            am = a.mean()
+            d.update(as_s=a[:20].mean() / am / (d["v_s"] / vbar), as_e=a[-20:].mean() / am / (d["v_e"] / vbar),
+                     ad=a.sum() * 0.02 / max(span, 1))
+            if FIT:  # residuals of the ends / path points against the audio-shape line through all eight anchors
+                fe_u = fs + (fe - fs) % 1
+                fa = proj(t, r[COLS].to_numpy(float).reshape(6, 2), fs, fe_u)
+                pr = prof(a)
+                x, y = np.r_[0.0, pr, 1.0], np.r_[fs, fa, fe_u]
+                c1, c0 = np.polyfit(x, y, 1)
+                res = (y - (c0 + c1 * x)) * L[t]
+                d.update(fr_s=res[0], fr_e=res[-1], fr_sd=res[1:-1].std(), fr_25=res[1], fr_75=res[-2],
+                         fr_c1=c1 * L[t] / max(span, 1))
+        out.append(d)
+    f = pd.DataFrame(out).set_index("clip_id")
+    if "ad" in f:  # per-track normalisation removes the track-level audio scale bias
+        f["ad"] = f.ad / f.groupby("trk").ad.transform("median")
+    return f
+
+
+def errs(rows):
+    t = tr.loc[rows.index]
+    Lv = rows.track.map(L).to_numpy()
+    es = Lv * ((rows.fraction_start - t.fraction_start + 0.5) % 1 - 0.5)
+    ee = Lv * ((rows.fraction_end - t.fraction_end + 0.5) % 1 - 0.5)
+    return es.to_numpy(), ee.to_numpy()
+
+
+def true_paths(ids):
+    g = tel[tel.clip_id.isin(ids)]
+    tp = {}
+    for cid, x in g.groupby("clip_id"):
+        T = x.t_s.iloc[-1] + 0.02
+        tp[cid] = (np.c_[np.interp(QS * T, x.t_s, x.x_m), np.interp(QS * T, x.t_s, x.y_m)], x[["x_m", "y_m"]].to_numpy())
+    return tp
+
+
+def model():
+    return HistGradientBoostingRegressor(loss="absolute_error", max_iter=300, learning_rate=0.05, max_leaf_nodes=31,
+                                         min_samples_leaf=40, l2_regularization=1.0, categorical_features=[0],
+                                         random_state=0)
+
+
+def shift(f, d):
+    """f - d, kept on the same side of the lap seam (the metric compares raw fractions, so a wrap costs ~L)."""
+    g = f - d
+    return np.where((g >= 0) & (g < 1), g, f)
+
+
+def apply(rows, ps, pe, a):
+    new = rows.copy()
+    Lv = rows.track.map(L).to_numpy()
+    new["fraction_start"] = shift(rows.fraction_start.to_numpy(), a * ps / Lv)
+    new["fraction_end"] = shift(rows.fraction_end.to_numpy(), a * pe / Lv)
+    return new
+
+
+def desc(o):
+    return (f"e_start med {o.e_start.median():.2f} clip-mean {o.e_start.clip(0, 100).mean():.2f} | "
+            f"e_span med {o.e_span.median():.2f} clip-mean {o.e_span.clip(0, 60).mean():.2f}")
+
+
+def report(name, rows, ps, pe, tp, truth):
+    s0, o0 = score(rows[["track", "fraction_start", "fraction_end"] + COLS], truth.loc[rows.index], L, tp)
+    print(f"{name}: base {s0:.4f}  {desc(o0)}", flush=True)
+    lap = fo.reindex(rows.index).lap_id.astype(str).to_numpy()
+    for a in AS:
+        new = apply(rows, ps, pe, a)
+        s1, o1 = score(new[["track", "fraction_start", "fraction_end"] + COLS], truth.loc[rows.index], L, tp)
+        d = pd.DataFrame(dict(d=(o1.score - o0.score).to_numpy(), track=o0.track.to_numpy(), lap=lap))
+        grp = {k: g for k, g in d.groupby("lap")}
+        laps = np.array(list(grp))
+        rng = np.random.default_rng(0)
+        bs = [pd.concat([grp[x] for x in rng.choice(laps, len(laps))]).groupby("track").d.mean().mean() for _ in range(200)]
+        print(f"  a={a}: {s1:.4f} ({s1 - s0:+.4f}, lap-bootstrap 95% [{np.percentile(bs, 2.5):+.4f}, "
+              f"{np.percentile(bs, 97.5):+.4f}])  {desc(o1)}", flush=True)
+        if "fold" in rows:
+            print("     per fold:", o1.score.groupby(rows.fold.to_numpy()).mean().sub(
+                o0.score.groupby(rows.fold.to_numpy()).mean()).round(4).to_dict(), flush=True)
+
+
+oof = pd.read_csv(OOF_ROWS).set_index("clip_id")
+oof = oof[oof.track.isin(tracks)]
+ho = pd.read_csv(HO_ROWS).set_index("clip_id")
+ho = ho[ho.track.isin(tracks)]
+dur = tr.duration_s.to_dict()
+spo = load_speed(SP_OOF)
+if NOISE_TR[0] > 0 or NOISE_TR[1] > 0:
+    rng = np.random.default_rng(2)
+    lpo = fo.lap_id.astype(str).to_dict()
+    elo = {x: rng.normal(0, NOISE_TR[0]) for x in set(lpo.values())}
+    spo = {c: v * (1 + elo.get(lpo.get(c), 0)) * (1 + rng.normal(0, NOISE_TR[1])) for c, v in spo.items()}
+    print(f"OOF (training) audio noise lap {NOISE_TR[0]} clip {NOISE_TR[1]}", flush=True)
+F = feats(oof, spo, dur)
+if not AUD:
+    F = F.drop(columns=[c for c in ["ad"] if c in F])
+es, ee = errs(oof)
+ok = (np.abs(es) < 60) & (np.abs(ee) < 60) & (oof.track.to_numpy() == tr.loc[oof.index].track.to_numpy())
+ys, ye = np.clip(es, -25, 25), np.clip(ee, -25, 25)
+print(f"OOF rows {len(oof)}, features {list(F.columns)}", flush=True)
+
+ps, pe = np.zeros(len(oof)), np.zeros(len(oof))
+fold = oof.fold.to_numpy()
+for k in np.unique(fold):
+    trn, tst = (fold != k) & ok, fold == k
+    ps[tst] = model().fit(F[trn], ys[trn]).predict(F[tst])
+    pe[tst] = model().fit(F[trn], ye[trn]).predict(F[tst])
+print(f"OOF pred corr: start {np.corrcoef(ps[ok], es[ok])[0, 1]:.3f}  end {np.corrcoef(pe[ok], ee[ok])[0, 1]:.3f}", flush=True)
+report("OOF (fold CV)", oof, ps, pe, true_paths(oof.index), tr)
+
+ms_, me_ = model().fit(F[ok], ys[ok]), model().fit(F[ok], ye[ok])
+sph = load_speed(SP_TEST, 0)
+if NOISE[0] > 0 or NOISE[1] > 0:  # test-like audio: speeds x (1 + e_lap)(1 + e_clip)
+    rng = np.random.default_rng(1)
+    lp = fo.lap_id.astype(str).to_dict()
+    el = {x: rng.normal(0, NOISE[0]) for x in set(lp.values())}
+    sph = {c: v * (1 + el.get(lp.get(c), 0)) * (1 + rng.normal(0, NOISE[1])) for c, v in sph.items()}
+    print(f"holdout audio noise lap {NOISE[0]} clip {NOISE[1]}", flush=True)
+Fh = feats(ho, sph, dur)[F.columns]
+report("holdout", ho, ms_.predict(Fh), me_.predict(Fh), true_paths(ho.index), tr)
+
+if TEST_ROWS:
+    sub = pd.read_csv(TEST_ROWS).set_index("clip_id")
+    seen = sub.track.isin(tracks)
+    te = sub[seen]
+    spt = load_speed(SP_TEST, 1)
+    dte = {c: (len(v) - 1) * 0.02 for c, v in spt.items()}  # no test.csv: duration from the 50 Hz audio speed length (train: len - 1 = 50 x duration)
+    te = te[te.index.isin(list(dte))]
+    Ft = feats(te, spt, dte)[F.columns]
+    new = apply(te, ms_.predict(Ft), me_.predict(Ft), BEST_A)
+    sub.loc[new.index, ["fraction_start", "fraction_end"]] = new[["fraction_start", "fraction_end"]]
+    sub.reset_index().to_csv(OUT, index=False, float_format="%.6f")
+    d = np.abs(((new.fraction_start - te.fraction_start + 0.5) % 1 - 0.5) * te.track.map(L))
+    print(f"test: moved {len(te)} seen rows, start shift median {d.median():.2f} m p90 {d.quantile(0.9):.2f} m; wrote {OUT}")

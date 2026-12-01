@@ -12,7 +12,7 @@ usage:
   python analysis/path_audio.py build <data> <sub.csv> <test_speed.npz> <out.csv> [rows: seen|all]
   python analysis/path_audio.py oof <data> <a1_oof_predictions.csv> <speed_folds.npz> <folds.csv>
     (fold check: OOF A1 rows with x1..y6, fold-trained audio speeds; lap-bootstrap 95 % CI, est-LB = 20/23 x gain)
-env FSFE=1 (fit fs/fe too; WF weight of fitted ends, WE LS weight of end anchors), W (default 0.7), MAXDEV (max |c1 - 1| allowed, default 0.15: larger means the shapes disagree; keep A1).
+env ROWS_OUT (oof / holdout: write the new rows), FSFE=1 (fit fs/fe too; WF weight of fitted ends, WE LS weight of end anchors), W (default 0.7), MAXDEV (max |c1 - 1| allowed, default 0.15: larger means the shapes disagree; keep A1).
 """
 import os
 import sys
@@ -151,6 +151,8 @@ if mode == "holdout":
     bs = [pd.concat([grp[l] for l in rng.choice(laps, len(laps))]).groupby("track").d.mean().mean() for _ in range(300)]
     print(f"  track-weighted gain CI90 [{np.percentile(bs, 5):+.4f}, {np.percentile(bs, 95):+.4f}]")
     print("  per track gain:", o1.groupby("track").score.mean().sub(o0.groupby("track").score.mean()).round(4).to_dict())
+    if os.environ.get("ROWS_OUT"):
+        new.to_csv(os.environ["ROWS_OUT"], float_format="%.7f")
 elif mode == "build":
     sub = pd.read_csv(sys.argv[3]).set_index("clip_id")
     sp = load_speed(sys.argv[4])
@@ -224,3 +226,5 @@ elif mode == "oof":
     print("  per track gain:", o1.groupby("track").score.mean().sub(o0.groupby("track").score.mean()).round(4).to_dict())
     if os.environ.get("SAVE"):
         o1.to_csv(os.environ["SAVE"])
+    if os.environ.get("ROWS_OUT"):
+        new.assign(fold=o.fold).to_csv(os.environ["ROWS_OUT"], float_format="%.7f")
