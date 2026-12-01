@@ -10,6 +10,7 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | **v4a** | v3 with the 3,332 unseen-circuit rows replaced by whole-drive matching | **0.90625** (best) |
 | v4b | v4a + seen span blended with audio distance (w = 0.6) | 0.90392 (worse, reverted) |
 | v4c (built, not submitted) | v4a + per-clip refinement in drives (`REFINE=1 R_SD=15`); `output/sub/sub_v4c_drive_refine.csv`, md5 74f0efb8… | gate: folds +0.0006, holdout +0.0009 (below the +0.005 gate) |
+| v4d (built, not submitted) | v4c + audio-shaped path points on seen rows (`analysis/path_audio.py`, W=0.7); `output/sub/sub_v4d_pathaudio.csv`, md5 b2535566… | holdout seen +0.0051 (CI90 +0.0038…+0.0062) → est-LB ≈ +0.0044 over v4c |
 
 Goal: 0.92 public.
 
@@ -76,6 +77,14 @@ Sim = the two leave-3-circuits-out triples. Track-weighted score over the 6 circ
   - Only Dutch drive 9 (110 clips) looks shaky: lowest gain (0.77), and 24 % of its clips prefer a shift > 40 m (sim max 4 %).
 - **Open-set split is clean.** `openset_test.csv` med_top1 is bimodal: 3,332 flagged clips sit at 0.27–0.50, the rest at 0.55–0.95, and only 4 seen clips fall in 0.55–0.60. So no unseen clips are hiding in the seen rows.
 - **Implication for 0.92.** v3→v4a LB gain (+0.0294) means the unseen-test score went up ≈ +0.22. If seen test = OOF 0.9236, unseen test ≈ 0.80. If seen test is lower (≈0.91, plausible given the test audio shift), unseen test ≈ 0.88, matching sim. Either way, 0.92 now needs the **seen** circuits to improve, not just the unseen ones.
+
+## 6. Seen circuits: path points from audio (2026-12-01)
+
+- **Where seen OOF loses score** (v3 A1 eval_oof, 13,066 clips): s_path 0.915 (loss 0.043), s_span 0.860 (loss 0.021), s_start 0.935 (loss 0.016). Path is the biggest.
+- **Probe (5,000 seen OOF clips, telemetry truth):** map xy at the *true* per-frame fractions gives s_path 0.984, so the map isn't the limit; A1's along-track spacing is. Even with true fs/fe, a linear time→fraction gives only 0.781. Using the audio distance profile D(t)/D(T) gives 0.926.
+- **Method** (`analysis/path_audio.py`): project A1's six xy onto the map → fractions fa; least-squares fit fa ≈ c0 + c1·prof (prof = audio distance shape, so the audio scale bias cancels); final = 0.7·fit + 0.3·fa. Skip a row if the shapes disagree (|span ratio − 1| > 0.15; none skipped). Only x1..y6 change.
+- **Holdout** (v3 holdout.parquet, final audio model): 0.9217 → 0.9268 (+0.0051, lap-bootstrap CI90 +0.0038…+0.0062). W=0.5 gives +0.0042, W=1.0 +0.0050. Gains are largest on Azerbaijan, Monaco, Qatar, Singapore and Canadian (+0.012…0.016); no track loses more than −0.0016.
+- **Test:** shape-deviation median 0.004 (holdout 0.003), so the test audio shift doesn't show up in the shape.
 
 ## Next
 
