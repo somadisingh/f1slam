@@ -57,6 +57,7 @@ alone is not enough under this reading.
    frame; the image rolls with the car; "F1 TV" logo top-right. **Mount height/pitch differs between
    weekends** (contact sheets `inspect/sheet_*.jpg` on HPC). Masks and horizon must be estimated per clip.
 7. Speed at the same lap position varies 8 % (median) between laps — qualifying laps still differ.
+8. **Shared footage** (X1, exact frames, 0 false positives on 989,895 different-lap train pairs): 10.3 % of test clips contain frames that also appear in a train clip, and 53.3 % contain frames shared with another test clip (median 275 shared frames ≈ 5.5 s). So test clips come from partly the same laps as train, and test clips chain into laps of their own. A linked pair has the same track and a start-fraction difference fixed by the frame offset, which fusion can enforce jointly.
 
 ## 3. Literature per sub-problem (corrected provenance)
 
@@ -86,7 +87,7 @@ SEA-RAFT, V-JEPA 2); DINOv3 / SuperPoint custom; MASt3R, VGGT, π3, CUT3R non-co
 | Video facts, contact sheets | done | `inspect/` on HPC |
 | P0.1 decode + embedding throughput on one A100: PyAV 318 fps/thread, 1,182 fps with libav threads (1080p); DINOv2-B 1,154 img/s and ViT-L 391 img/s on the 644×168 scenery band → embeddings at 5 fps cost < 1 GPU-h; decode dominates | done | `docs/throughput.md` |
 | Per-frame index of all 11,174,842 frames (64-bit scenery dHash + 16×8 thumbnail), reusable for retrieval prefiltering and near-duplicate checks | done | `/scratch/ss20288/f1/work/frame_index/shard_{0..3}.npz` |
-| P0.3 exact-frame overlap probe (X1): test vs train and test vs test, verified on aligned thumbnails, calibrated on train pairs with known answers | running (job 48863) | `/scratch/ss20288/f1/work/overlap/overlap_pairs.csv` |
+| P0.3 exact-frame overlap probe (X1), calibrated on train pairs with known answers: matcher recovers 4,276 / 4,277 known train overlaps at mad < 0.5 and accepts 0 of 989,895 different-lap pairs at mad ≤ 1. Result: **1,073 test clips (10.3 %) share footage with ≥ 1 train clip; 5,563 (53.3 %) share footage with another test clip** (median overlap 275 frames) | done (jobs 48863, 49290) | `work/overlap/overlap_pairs.csv`, `src/overlap_recalib.py`, `logs/recal_49290.out` |
 | P0.4 submission writer + validator (23 ids, NFC São Paulo, Saudi rejected, row order, NaN) | done | `src/submission.py` |
 
 **Interface contract (what each track hands to fusion).** For every model, three files in
@@ -154,7 +155,7 @@ broad; select on folds, confirm once on the frozen holdout, then submit.
 | ID | Owner | Hypothesis | Kill / switch criterion |
 |---|---|---|---|
 | X0 | A | Holes = low-curvature windows dropped by the generator, so test positions avoid them | > 10 % of confident test positions in holes → motion+geometry must carry them |
-| X1 | P0 | Exact frame overlap test↔train is small (dataset cut by lap) | > 5 % → overlap branch (only with staff approval) |
+| X1 | P0 | Exact frame overlap test↔train is small (dataset cut by lap) | **Rejected: 10.3 % of test clips overlap train, 53.3 % overlap other test clips.** Train overlap → copy labels via frame offset (only with staff approval); test-test links → joint decoding (same lap, known fraction offset; no labels used) |
 | X2 | A | A1 reaches seen-track ID ≥ 99 % and median start ≤ 10 m on folds | < 95 % → go straight to A3 |
 | X3 | B | B2 distance error ≤ 2 % on leave-tracks-out, better than the span from A1's fraction(t) | > 4 % → use A's span |
 | X4 | B | Unseen-circuit ID ≥ 80 % with real (B1) noise | < 60 % → clustering + joint assignment over test clips |
@@ -171,5 +172,5 @@ mount differences (per-clip normalisation); metric ambiguity (strict reading).
 ## 10. Open questions for the user / course staff
 
 1. Deadline? (sets the day numbers above)
-2. Is audio allowed as an input? Is exploiting exact footage shared between train and test allowed?
+2. Is audio allowed as an input? Is exploiting exact footage shared between train and test allowed? (X1: it affects 10.3 % of test clips; test↔test linking, which uses no labels, affects 53.3 %.)
 3. Metric: "true path length" — whole clip or 6-point polyline? Reflection allowed? Meaning of "track-weighed mean"?
