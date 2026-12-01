@@ -26,9 +26,9 @@ def load(d, key):
     sh = [np.load(p) for p in sorted(Path(d).glob("shard_*.npz"))]
     out = {}
     for s in sh:
-        off = s["offsets"]
-        for i, c in enumerate(s["clip_ids"]):
-            out[c] = (s["t"][off[i]:off[i + 1]], s[key][off[i]:off[i + 1]].astype(np.float32))
+        off, ids, t, X = s["offsets"], s["clip_ids"], s["t"], s[key]  # read each array once (npz loads lazily)
+        for i, c in enumerate(ids):
+            out[c] = (t[off[i]:off[i + 1]], X[off[i]:off[i + 1]].astype(np.float32))
     return out
 
 
