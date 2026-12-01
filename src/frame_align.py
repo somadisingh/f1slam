@@ -124,8 +124,8 @@ for qi, (q, role, fs, fe) in enumerate(Q):
         nf = min(n, int(SEG * 50))
         segs = [(np.arange(0, nf, QSTEP), p0, 0.0), (np.arange(n - nf, n, QSTEP), pe, D[n - 1])]
         if QPTS:  # window around frame kq; base = audio-shape position there, d0 = D[kq] so the offset is the position
-            for q in QS6:
-                kq = min(n - 1, int(round(q * n)))
+            for qf in QS6:  # not "q": that is the query clip id, used below for the own-lap exclusion
+                kq = min(n - 1, int(round(qf * n)))
                 a0, a1 = max(0, kq - nf // 2), min(n, kq + nf // 2)
                 segs.append((np.arange(a0, a1, QSTEP), p0 + sc * D[kq], D[kq]))
     else:
@@ -137,6 +137,7 @@ for qi, (q, role, fs, fe) in enumerate(Q):
     kidx = [np.searchsorted(allk, ks) for ks, _, _ in segs]
     Xk = xq[allk]
     qlap = lap.get(q, q)
+    assert role == "test" or q in lap.index, f"query id lost for {role} query: {q!r}"  # guards the own-lap exclusion
     ns = len(segs)
     surfs, affs = [[] for _ in range(ns)], [[] for _ in range(ns)]  # each window ranks its own laps
     for c, (pc, xc, cl, cf) in DB.items():

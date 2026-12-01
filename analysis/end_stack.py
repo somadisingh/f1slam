@@ -56,7 +56,8 @@ tel["track"] = tel.clip_id.map(tr.track)
 
 # ---------------- median speed profile, cumulative median time, curvature per track
 PROF = {}
-for t, g in tel.groupby("track"):
+_ho = set(fo.index[fo.fold == -1])  # holdout laps stay out of the profile, so the holdout check is clean
+for t, g in tel[~tel.clip_id.isin(_ho)].groupby("track"):
     nb = int(np.ceil(L[t] / BIN))
     b = np.minimum((g.track_fraction.to_numpy() % 1 * nb).astype(int), nb - 1)
     v = pd.Series(g.speed_mps.to_numpy()).groupby(b).median().reindex(range(nb))
