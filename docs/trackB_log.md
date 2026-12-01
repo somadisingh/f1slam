@@ -309,6 +309,12 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - Test: reran the blend on v4l's seen rows (`work/anchor_v4l`, reusing the peer's test anchors) → 514 rows replaced (`analysis/merge_anchor_rows.py`), then the seam fix (1 austrian row now crossed the lap line; fixed). Validator OK. `output/sub/sub_v4m_anchor.csv`, md5 47725776….
 - Size: 514 of 7,108 seen rows × +0.005 × 20/23 ≈ +0.0003 LB.
 
+## 22. Rebuild kit for v4e → v4j (2026-12-01)
+
+- Teammate is rebuilding v4e → v4j's seen rows on burst with a new A1 (MegaLoc + PE-core, chain decoding), keeping v4j's unseen rows. Release `trackB-rebuild-20261201` holds `speed_folds.npz`, `test_speed.npz` (holdout = `split` 0), `audio_adapt_test_speed.npz` (not used by v4e…v4j), `exact_footage_638.csv`, `overlap_detect.csv`, `sub_v4j_unseenstack.csv` and `hpc/rebuild_v4e_v4j.sh`.
+- The commands were reconstructed from sacct SubmitLines, Slurm logs and session transcripts, then rerun on Torch (`work/rebuild_check/`). Byte-identical to the originals: v4e oof/holdout/build (a3990e57 / b578d56a / 67aa5161), v4h stacker (61607b4c), v4h_endstack3 (3fb9b612), v4h_ts (2831ab91), unseen_v1 (c96998f6), v4j (7ad1ba6f), overlap_detect (f668ea9f), one frame_align task (SEG=2, austrian chunk 2) and one thumbs shard. Not rerun: the full thumbs array and the SEG 1/4 arrays (~26 task-hours).
+- Findings: v4h is `sub_v4h2_3align.csv` (not `sub_v4h_3align.csv`, an earlier run with holdout laps in the median profile) + the 638 rows reset. The original run mixed A1 flavours (OOF REFINE=0, holdout/test REFINE=2). Holdout mode of path_audio reads `f25..f75` from the holdout parquet.
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: nothing running.
