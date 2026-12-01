@@ -206,7 +206,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
 ## Running now (claims, so we don't duplicate)
 
-- Nothing running. Outputs: `preds/align_seg2full` (alignment), `preds/end_stack` (stacker rows, detector).
+- Mine: alignment arrays `preds/align_seg1full`, `preds/align_seg4full` (1 s / 4 s windows) and `preds/align_seg2q` (2 s windows at the six path-point times too, `QPTS=1`); a queued stacker run on all three alignment runs (`preds/end_stack/sub_v4h_3align.csv`). Stacker HGB tuning (600 iters, lr 0.03, 63 leaves) only adds +0.0002.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
