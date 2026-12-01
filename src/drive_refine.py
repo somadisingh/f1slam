@@ -285,6 +285,9 @@ def summarize(label, pers, scs):
     return np.mean(scs)
 
 
+REFS = {}
+
+
 def main():
     t0 = time.time()
     tr, tp_all = sim_inputs()
@@ -324,6 +327,7 @@ def main():
                 new = run_round(Fsim[gi], trajs[gi], var)
                 trajs[gi] = {c: new[c] for c in Fsim[gi]["clips"]}
                 refs.append(rows_from_traj(trajs[gi]))
+            REFS[(vn, rnd)] = refs
             for w in (1.0, 0.5):
                 for cap in CAPS:
                     pers, scs = [], []
@@ -340,6 +344,8 @@ def main():
             print(f"  ({time.time() - t0:.0f}s)", flush=True)
     print("best", best, "gain over drive", best[0] - base, flush=True)
     pickle.dump(outs, open(OUT / "sim_variant_scores.pkl", "wb"))
+    if os.environ.get("SAVE_REFS"):  # refined sim rows per (variant, round), for a stacker trained on the sim
+        pickle.dump(REFS, open(OUT / "sim_refined_rows.pkl", "wb"))
     if os.environ.get("SIM_ONLY") or best[1] is None or best[0] - BASE < GATE:
         print("gate not passed or SIM_ONLY; no test run", flush=True)
         return

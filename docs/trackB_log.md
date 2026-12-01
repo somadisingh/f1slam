@@ -15,7 +15,8 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4f (built; superseded by v4g) | v4e + unseen rows from pseudo-label kNN refinement on top of the drives (`src/drive_refine.py`, `aud12_fit`, 2 rounds, w = 1); `output/sub/sub_v4f_unseen_pseudo.csv`, md5 9921eae8… | gate passes: folds est-LB +0.0078 over v4a (v4e +0.0069, unseen sim +0.0071 × 3/23); with test-like audio noise the unseen gain is +0.0143 (× 3/23 = +0.0019) → expected LB ≈ 0.913 |
 | v4g (built; superseded by v4h) | v4f + residual end stacker on seen rows (§13: alignment, median-speed-profile and audio-shape features; corrects fs, fe and the six path points) + 638 exact-footage test rows kept at their copied labels; `output/sub/sub_v4g_endstack.csv`, md5 10457633… | gate passes: folds seen +0.0067 (CI95 +0.0062…+0.0072) → est-LB +0.0058 over v4f; holdout +0.0066 → expected LB ≈ 0.919 |
 | v4h (built; superseded by v4h_ts) | v4g's stacker with three frame-alignment runs (1 / 2 / 4 s windows) as features, tuned HGB, median speed profile without holdout laps; exact-footage rows kept; `output/sub/sub_v4h_endstack3.csv`, md5 3fb9b612… | gate passes: folds seen +0.0074 (CI95 +0.0068…+0.0080) → est-LB +0.0064 over v4f; holdout +0.0078 → expected LB ≈ 0.920 |
-| **v4h_ts (built, ready to submit)** | v4h seen rows + unseen rows rebuilt with test audio ×1/1.0225 (§14: test-only laps read +2.25 % long; `TEST_SCALE=0.978`, `preds/drive_pr_ts`); `output/sub/sub_v4h_ts.csv`, md5 2831ab91… | seen part = v4h (folds est-LB +0.0064 over v4f). Unseen correction backed by seen-test leave-one-track-out (|audio − span| 15.9 → 14.7 m) and the bias sim (a +2.25 % bias costs 0.0073 unseen); est. +0.0009 LB, not sim-gateable → expected LB ≈ 0.921 |
+| v4h_ts (built; superseded by v4j) | v4h seen rows + unseen rows rebuilt with test audio ×1/1.0225 (§14: test-only laps read +2.25 % long; `TEST_SCALE=0.978`, `preds/drive_pr_ts`); `output/sub/sub_v4h_ts.csv`, md5 2831ab91… | seen part = v4h (folds est-LB +0.0064 over v4f). Unseen correction backed by seen-test leave-one-track-out (|audio − span| 15.9 → 14.7 m) and the bias sim (a +2.25 % bias costs 0.0073 unseen); est. +0.0009 LB, not sim-gateable → expected LB ≈ 0.921 |
+| **v4j (built, ready to submit)** | v4h_ts + unseen rows corrected by the unseen residual stacker (§15: unseen rows sit 8–10 m behind truth because the yaw model lags; HGB trained on the simulated triples, ends + path points, a = 0.75); `output/sub/sub_v4j_unseenstack.csv`, md5 7ad1ba6f… | seen part = v4h. Unseen: leave-one-circuit-out on the 6 sim circuits +0.0194 / +0.0189 sim (two noise seeds), positive on all 6 circuits → +0.0025 LB → expected LB ≈ 0.923 |
 
 Goal: 0.92 public.
 
@@ -230,6 +231,23 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - **Which correction:** leave-one-track-out on 6,448 test-only seen clips, |audio − span| median: global ×1/1.0225 14.7 m (bias +0.1); clip-level inverse affine on the clip's own audio mean speed 15.5 m (bias −0.4). The clip mean is a noisy regressor and dividing by 0.934 amplifies it. In the 55–60 m/s band (where Dutch, Miami and São Paulo sit): global 13.3 m, inverse affine 13.9 m. **Global it is:** `TEST_SCALE=0.978` → `preds/drive_pr_ts/drive_test.csv`. Against v4f, unseen spans shrink by a median 1.1 % (the drive scale fits absorb about half), starts move a median 2.0 m (about the run-to-run noise). The `TEST_SHRINK=0.934:4.41` variant (`preds/drive_pr_tk`) is kept but not used.
 - Next on that side: fine-tune the audio model / AdaBN on test-only seen clips (pseudo-label = v4h span), validated leave-track-group-out.
 
+## 15. Unseen circuits: the drive rows lag 8–10 m (yaw model lag) → unseen stacker → v4j (2026-12-01)
+
+- **Saved the refined sim rows:** `src/drive_refine.py SAVE_REFS=1` pickles the refined rows per (variant, round) to `sim_refined_rows.pkl`. Runs: noisy (lap 2 % / clip 3 %, seed 0) `preds/drive_refs_nz` 0.8858, clean `preds/drive_refs_clean` 0.8920, noisy seed 1 `preds/drive_refs_nz1`.
+- **Bias:** on every sim circuit, unseen rows sit behind the truth by a near-constant amount. Start, end and all six path points have the same signed median (pred − true): bahrain −9…−16 m, british −4, canadian −13, hungarian −10, japanese −5, singapore −8; overall −8…−10 m. It's already in the drive baseline, identical with clean and noisy audio, and the span is unbiased (ratio 1.00).
+- **Cause:** the yaw model lags. Its yaw at t correlates best with the telemetry heading rate at t − 0.15…0.2 s on hungarian, singapore, canadian and bahrain, and at about t (0 / −0.05 s) on british and japanese. That is the same split as the offsets (0.2 s × 50–60 m/s ≈ 10–12 m). Not the map: map points at the true telemetry fraction fit best at d = 0 m on every sim circuit (s_path 0.983–0.993). The other session `f1slam-b7` suggested the flow-sampling lag.
+- **Unseen residual stacker** (`analysis/unseen_stack.py`): HGB (absolute error), no track id; features from the map's physics speed profile and curvature, the audio shape and the row; trained on all three sim runs. Check: leave-one-circuit-out on the 6 sim circuits, scored with the metric.
+
+| eval run | ends, a = 0.75 | ends + path, a = 0.5 | ends + path, a = 0.75 | ends + path, a = 1.0 |
+|---|---|---|---|---|
+| noisy seed 0 (base 0.8849) | +0.0106 | +0.0164 | **+0.0194** (all 6 circuits +0.0076…+0.0307) | +0.0184 |
+| noisy seed 1 (base 0.8872) | +0.0100 | +0.0162 | **+0.0189** (all 6 +0.0049…+0.0313) | +0.0176 |
+| constant shift only (`CONST=1`), seed 0 | +0.0072 | +0.0123 | +0.0151 | +0.0155 (british −0.0002) |
+
+  The per-clip prediction correlation is about 0, so the stacker mostly learns the shift. It beats the plain constant by about +0.004 and doesn't go negative on the low-lag circuits. **→ v4j:** v4h_ts with the unseen rows from `preds/unseen_stack/unseen_v1.csv` (a = 0.75, ends + path; test audio ×0.978 as in v4h_ts; test start shift median 8.9 m forward). It is +0.0025 LB if the test circuits lag like the sim ones (their yaw also comes from a model that never saw them), so expected LB ≈ 0.923.
+- **Seen side effect (small):** with true telemetry fractions, map points fit best shifted by −6 m on spanish (s_path 0.9705 → 0.9844) and −3 m on qatar / chinese / hungarian, +3 m on united_states; everywhere else 0. That is worth about +0.0003 LB if applied to the seen path points; not done yet.
+- Next on this side: fix the lag upstream (shift the yaw time stamps in `drive_match` before the fit, then refine) and see whether the fit likelihood can pick the lag per circuit. Also, once `f1slam-b7`'s fine-tuned test audio lands (`preds/audio_adapt/test_speed.npz`, use with `TEST_SCALE=1.0`), rerun drive_refine on it and apply the unseen stacker on top.
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: nothing running.
@@ -238,5 +256,5 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
 ## Next
 
-1. Submit v4h_ts (expected ≈ 0.921). Fallbacks: v4h ≈ 0.920 (same seen rows, v4f unseen rows), v4f ≈ 0.913.
+1. Submit v4j (expected ≈ 0.923). Fallbacks: v4h_ts ≈ 0.921 (same seen rows, unseen rows without the lag correction), v4h ≈ 0.920.
 2. Stack v4e's path/end refit on your Track A chain rows once they're shareable. That's the main route left to 0.92: the remaining seen loss is start/end.
