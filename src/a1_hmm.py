@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from metric import score  # noqa: E402
 from submission import TRACKS, track_csv, write  # noqa: E402
 
-P = dict(BIN=5.0, BETA=50.0, SIG=1.5, EPS=0.1, CV=0.12, S0=0.6, TEMP=1.0, MIN_MASS=0.02, MAX_TRACKS=4)
+P = dict(BIN=5.0, BETA=50.0, SIG=1.5, EPS=0.1, CV=0.12, S0=0.6, TEMP=1.0, MIN_MASS=0.02, MAX_TRACKS=4, REFINE=0, WIN=15.0)
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 G = {}  # globals shared with workers (fork)
 
@@ -113,6 +113,52 @@ def decode_track(le, times, t):
     return ll, path, g0
 
 
+def refine(pos, times, tt, ii, jj, nf, w, L, t):
+    """Continuous trajectory instead of 5 m bins: p(t) = a + s * d(t), where d(t) is the distance covered under the
+    track's median speed profile starting at the Viterbi start. Observations: weighted mean of the neighbours'
+    exact positions within WIN m of the Viterbi bin at each frame; weighted least squares on (d, y), one reweighting
+    pass dropping residuals > 3 x MAD. Returns positions (m) at times tt."""
+    v = G["prof"][t]
+    # distance-vs-time under the speed profile from the Viterbi start, on a fine grid
+    tg = np.arange(0, tt[-1] + 0.02, 0.02)
+    d = np.zeros(len(tg))
+    p = pos[0]
+    for i in range(1, len(tg)):
+        step = v[min(max(int(p / P["BIN"]), 0), len(v) - 1)] * 0.02
+        d[i] = d[i - 1] + step
+        p += step
+    dt_obs = np.interp(times, tg, d)
+    y, wy, dd = [], [], []
+    for i in range(len(times)):
+        m = ii == i
+        if not m.any():
+            continue
+        pm = nf[i, jj[m]] * L
+        wm = w[i, jj[m]]
+        near = np.abs(pm - pos[i]) < P["WIN"]
+        if near.sum() == 0 or wm[near].sum() <= 0:
+            continue
+        y.append((pm[near] * wm[near]).sum() / wm[near].sum())
+        wy.append(wm[near].sum())
+        dd.append(dt_obs[i])
+    if len(y) < 3:
+        return np.interp(tt, times, pos, right=pos[-1] + v[min(int(pos[-1] / P["BIN"]), len(v) - 1)] * (tt[-1] - times[-1]))
+    y, wy, dd = map(np.asarray, (y, wy, dd))
+    for _ in range(2):
+        A = np.c_[np.ones_like(dd), dd] * np.sqrt(wy)[:, None]
+        a, s_ = np.linalg.lstsq(A, y * np.sqrt(wy), rcond=None)[0]
+        r = y - (a + s_ * dd)
+        mad = np.median(np.abs(r)) + 1e-6
+        keep = np.abs(r) < 3 * 1.4826 * mad + 1.0
+        if keep.all():
+            break
+        y, wy, dd = y[keep], wy[keep], dd[keep]
+        if len(y) < 3:
+            break
+    s_ = float(np.clip(s_, 0.7, 1.3))
+    return a + s_ * np.interp(tt, tg, d)
+
+
 def decode_clip(c):
     lo, hi = G["off"][c], G["off"][c + 1]
     nt, nf, ns = G["nt"][lo:hi], G["nf"][lo:hi], G["ns"][lo:hi].astype(np.float64)
@@ -141,9 +187,12 @@ def decode_clip(c):
         le = np.log(P["EPS"] / G["B_all"] + (1 - P["EPS"]) * dens)
         ll, path, g0 = decode_track(le, times, t)
         pos = (path + 0.5) * P["BIN"]
-        v_end = G["prof"][t][min(path[-1], nb - 1)]
         tt = np.r_[times, T] if T > times[-1] else times
-        pp = np.r_[pos, pos[-1] + v_end * (T - times[-1])] if T > times[-1] else pos
+        if P["REFINE"]:
+            pp = refine(pos, times, tt, ii, jj, nf, w, L, t)
+        else:
+            v_end = G["prof"][t][min(path[-1], nb - 1)]
+            pp = np.r_[pos, pos[-1] + v_end * (T - times[-1])] if T > times[-1] else pos
         pp = np.maximum.accumulate(np.clip(pp, 0, L))
         fs, fe = pp[0] / L, np.interp(T, tt, pp) / L
         f6 = np.interp(QS * T, tt, pp) / L
