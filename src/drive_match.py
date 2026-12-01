@@ -87,7 +87,10 @@ else:
     np.savez(yc, yaw=yaw_g)
     del F, Fg
 print("yaw ready", flush=True)
-YAW = {c: (fg["t"][fg["offsets"][i]:fg["offsets"][i + 1]], yaw_g[fg["offsets"][i]:fg["offsets"][i + 1]])
+# The yaw model lags: its yaw at t matches the telemetry heading rate at t - 0.15...0.2 s on 4 of the 6 sim circuits
+# (docs/trackB_log.md section 15). YAW_LAG (s) moves the yaw time stamps back by that much before the map fit.
+_YL = float(os.environ.get("YAW_LAG", "0"))
+YAW = {c: (fg["t"][fg["offsets"][i]:fg["offsets"][i + 1]] - _YL, yaw_g[fg["offsets"][i]:fg["offsets"][i + 1]])
        for i, c in enumerate(fg["clip_ids"])}
 
 # ---------------- audio speed -> distance d(t)
