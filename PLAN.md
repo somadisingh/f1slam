@@ -186,6 +186,8 @@ leave-3-tracks-out folds; X0 (are confident test positions inside the train cove
 
 ## 6. Track B — motion, geometry and the test-only circuits (owner: teammate)
 
+> Live Track B work log (methods, results, files, what's running): `docs/trackB_log.md`.
+
 Goal: distance error ≤ 2 %, heading profile good enough for geometry, unseen-circuit ID ≥ 80 %, and a
 complete submission from motion + maps alone (no appearance model needed).
 
@@ -238,3 +240,47 @@ mount differences (per-clip normalisation); metric ambiguity (strict reading).
    allowed. By the same rule, copying labels to test clips that share exact frames with train (X1: 10.3 % of test)
    and test↔test linking (53.3 %) use only competition data and are allowed.
 3. ~~Metric ambiguities~~ — resolved (section 1): 6-point length, no reflection, track-weighted mean.
+
+## 11. Shortcut triage after a reported 0.91 within 2 h of launch (2026-11-30, Track B owner)
+
+**Trigger.** Another team reportedly reached **0.91** about 2 h after launch (source: user report; the board is
+the public 50 %, so it is unverified). Two hours is too little for VO, fine-tuning or the full 5 fps decode in §5–§6,
+so a cheap route exists. **Ceiling check** [measured, §1]: the exact fraction scores 0.992 with the track correct.
+If the 3 test-only circuits are about 13 % of test and all score 0, the most a team can reach is ≈ 0.86. So either
+the unseen share is ≤ ~8 %, or the 0.91 team also handles unseen circuits cheaply. The order below is cheapest check first.
+Each item is a go/kill gate, not a research project.
+
+| ID | Hypothesis (shortcut) | Test | Cost | Pass / kill |
+|---|---|---|---|---|
+| S1 | **Container metadata leak**: clips were cut with stream copy or `-copyts`, so the first PTS, `start_time`, timecode, `creation_time`, encoder tags or file size encodes the position in the source lap | `ffprobe -show_format -show_streams -show_packets -read_intervals %+#1` on 200 train clips; Spearman of each field against `fraction_start`, and test whether a field groups by lap (`splits/folds.csv` lap ids) | 15 min CPU | \|ρ\| > 0.9 or the field groups by lap → it is a leak: **ask staff before using it** (rules §3: "everything from pixels"). Otherwise closed |
+| S2 | **Exact footage shared test↔train** (X1, stream E: ≈ 47 % of seen-track test clips if the split was random by clip) | Read job 48863 output `/scratch/ss20288/f1/work/overlap/overlap_pairs.csv`; share of test clips with ≥ 25 aligned frames | 0 (already running) | > 5 % → copy the telemetry from the matched train clip for those clips (**staff approval**, §10 Q2) |
+| S3 | **Plain frame kNN is enough**: train clips cover 88 % of each lap at 1,908 laps, so nearest-neighbour train frames give the track and the fraction per frame directly, and the map at that fraction gives start, span and path (no VO, no training) | 1 fps, scenery band (top 45 %), frozen DINOv2-B CLS (MIT), FAISS flat on train; per query frame take the top-k fraction; clip-level track vote; robust line fit fraction(t) = a + b·t (monotone, speed from slope); 6 points from the map. Run on fold 0 OOF first, then on test | ≈ 1.2 M train frames at 1 fps ≈ 1 h decode (1,182 fps) + 20 min embed on one A100 | fold-0 OOF ≥ 0.85 on seen tracks → this is the baseline; submit it. < 0.75 → the 0.91 used S1/S2 |
+| S4 | **Span without vision**: `duration_s` × mean speed at the kNN start position (telemetry prior, §1 row 4 gives s_span 0.505 alone) vs the kNN-fit slope | Compare both span estimates on fold-0 OOF | in S3 | keep whichever has lower median span error |
+| S5 | **Unseen circuits cheaply**: low kNN similarity → candidate Dutch/Miami/São Paulo; pick the circuit by matching the yaw-rate sign pattern from 1 fps SEA-RAFT/horizon-roll against the 3 maps only (3-way, not 23-way) | Leave-3-tracks-out on train: reject rate at the max-similarity threshold, then 3-way geometry ID | 2–4 h | reject AUROC ≥ 0.95 and 3-way ID ≥ 70 % → ship; else predict the nearest seen track (score 0 either way) |
+
+**Effect on §6 (Track B).** B1–B4 are on hold until S1–S3 report. If S3 passes, Track B narrows to S5
+(unseen circuits) plus span refinement (B2-lite: speed from the kNN slope + flow magnitude), because path
+shape from motion is not needed when the fraction is known (§1 table). S3 overlaps Track A1 (MegaLoc retrieval):
+coordinate with Somaditya so one baseline is built, not two.
+
+**Status (2026-11-30 22:25):** S2 done by Track A (X1: 10.3 % of test share exact frames with train; labels
+copied in sub v1). S3 stopped as redundant with A1 (see 11.1). S1 not run. Burst tunnel restored 22:20 via
+`GeoGuesser/hpc/burst_refresh.sh` (job `nycg_tunnel` pushes its URL to Torch).
+
+### 11.1 S3 run log (Track B owner, Torch cluster)
+
+- 2026-11-30: user approved running S3 now ("use torch, yeah run s3"). S1/S2 deferred because the burst tunnel is down.
+- Data copied to Torch: `/scratch/pa2753/f1/data` (streamed from HF with sha256 check, `hpc/torch_download.sbatch`,
+  job 25255482). Env `/scratch/pa2753/f1/env` (`hpc/torch_env.sbatch`, job 25255483).
+- Code: `src/s3_embed.py` (DINOv2-B [CLS ‖ GeM] on the top 46 % band, 644×168, every 25th frame = 2 fps) →
+  `src/s3_decode.py` (top-32 kNN per frame; candidate tracks = top 3 by vote; trajectory fit
+  f(t) = τ⁻¹(τ(a) + s·t) with τ from the database mean speed profile, speed factor s ∈ [0.70, 1.30]; triangle
+  kernel 25 m; track = best fit). Unseen circuits are not handled yet; they fall to the nearest seen track.
+  Jobs: `hpc/s3_embed.sbatch` (array 0–7), `hpc/s3_decode.sbatch` (MODE=oof, then MODE=test).
+- Synthetic check (Monaco, 6 clips, true neighbours + 75 % distractors): median e_start ≈ 4 m.
+- Synthetic end-to-end (fake near-perfect retrieval, 3 tracks): OOF 0.935 = decoder ceiling at 2 fps.
+- Embed race public 25265752 vs tandon 25279543: shards 0–3 done on tandon (7.5 min each) →
+  `/scratch/pa2753/f1/work/s3_emb_t/emb_{0..3}.npz` (≈ half of train+test). Shards 4–7 cancelled 2026-11-30 22:24.
+- **Stopped (user decision 2026-11-30):** A1 (MegaLoc + DINOv2, 5 fps, HMM) already scores OOF 0.9226 on seen
+  tracks, above what S3 can reach (decoder ceiling 0.935 with perfect retrieval). GPU time goes to unseen circuits,
+  span (audio) and test↔test linking instead. Code kept for reference; no OOF run.
