@@ -108,9 +108,9 @@ def aprof(v):
 # ---------------- audio speeds (sim: LOCO speeds with each run's noise, as in src/drive_match.py)
 def load(name):
     z = np.load(SD / name)
-    off = z["offsets"]
+    off, speed, ids = z["offsets"], z["speed"], z["clip_ids"]  # each npz key access decompresses the whole array
     sp = z["split"] if "split" in z.files else None
-    return {c: z["speed"][off[i]:off[i + 1]].astype(np.float64) for i, c in enumerate(z["clip_ids"])
+    return {c: speed[off[i]:off[i + 1]].astype(np.float64) for i, c in enumerate(ids)
             if name != "test_speed.npz" or sp is None or sp[i] == 1}
 
 
