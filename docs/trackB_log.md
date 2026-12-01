@@ -57,11 +57,24 @@ Separate from your `src/audio_feats.py` / `src/speed_reg.py`; renamed to avoid t
 - `hpc/race_submit.sh cpu|gpu <sbatch>`: submits the same job under all 5 Torch accounts. The first to start wins and the rest are cancelled (`hpc/race_run.sh`).
 - Sbatch files: `hpc/drive_match.sbatch` (MODE=sim|test), `hpc/audio_*.sbatch`, `hpc/stitch_probe.sbatch`.
 
-## 5. In progress
+## 5. Drive-matching variants and diagnostics (2026-12-01, night)
 
-- **Per-drive scales on test** (v4a run): the fitted scales are spread over the whole 0.97–1.03 grid. 8 of 21 drives sit at the edge, and they don't cluster at the ≈0.983 that a uniform +1.7 % audio bias would give. Both of these runs use `src/drive_match.py` with the scale grid set by env `SCALE_RANGE` / `SCALE_STEP`:
-  - **Wider grid:** ±6 % in 0.5 % steps, `preds/drive_wide`.
-  - **Valid holdout look:** LOCO audio now covers holdout laps (`preds/audio_speed_ho`); sim re-run in `preds/drive_ho`.
+Sim = the two leave-3-circuits-out triples. Track-weighted score over the 6 circuits; the LOCO audio now also covers holdout laps (`preds/audio_speed_ho`).
+
+| Variant (`src/drive_match.py` env) | Sim score | s_start | s_span | e_start med | e_span med |
+|---|---|---|---|---|---|
+| v4a setup (`preds/drive_ho`) | 0.8799 | 0.842 | 0.779 | 12.1 m | 9.9 m |
+| wider drive scale ±6 % (`SCALE_RANGE=0.06 SCALE_STEP=0.005`) | 0.8722 | 0.829 | 0.742 | 13.3 m | 11.4 m |
+| per-clip refinement, `REFINE=1 R_SD=15` | **0.8846** | 0.847 | 0.786 | 12.0 m | 9.5 m |
+| per-clip refinement, `REFINE=1 R_SD=30` | 0.8840 | 0.846 | 0.785 | 12.1 m | 9.5 m |
+
+- **Per-clip refinement** (`refine_clip`): each clip gets a shift (±40 m) and scale (0.95–1.05) from its own yaw fit, with Gaussian priors (15 m, 0.02) toward the drive placement. +0.005 on the unseen sim ≈ **+0.0006 LB** (unseen is 3/23 of the LB). Small but positive.
+- **Wider scale grid hurts.** Keep ±3 %. On test the fitted scales spread over 0.94–1.06 with no cluster, so the +1.7 % test audio bias isn't a clean per-drive offset.
+- **Test drives look like sim drives** (`MODE=diag`, output `preds/drive_diag/diag_*.csv`):
+  - Circuit margins are in the thousands of log-likelihood. Yaw-fit gain per sample: 0.8–3.9 on test vs 0.7–3.9 in sim.
+  - Only Dutch drive 9 (110 clips) looks shaky: lowest gain (0.77), and 24 % of its clips prefer a shift > 40 m (sim max 4 %).
+- **Open-set split is clean.** `openset_test.csv` med_top1 is bimodal: 3,332 flagged clips sit at 0.27–0.50, the rest at 0.55–0.95, and only 4 seen clips fall in 0.55–0.60. So no unseen clips are hiding in the seen rows.
+- **Implication for 0.92.** v3→v4a LB gain (+0.0294) means the unseen-test score went up ≈ +0.22. If seen test = OOF 0.9236, unseen test ≈ 0.80. If seen test is lower (≈0.91, plausible given the test audio shift), unseen test ≈ 0.88, matching sim. Either way, 0.92 now needs the **seen** circuits to improve, not just the unseen ones.
 
 ## Next
 

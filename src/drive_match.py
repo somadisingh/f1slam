@@ -204,6 +204,31 @@ def fit_component(ids, p, cands):
     return out, s, s0
 
 
+REFINE = os.environ.get("REFINE", "0") == "1"
+R_DL = np.arange(-float(os.environ.get("R_DMAX", "40")), float(os.environ.get("R_DMAX", "40")) + 1e-9, 2.5)
+R_B = np.round(np.arange(0.95, 1.0501, 0.01), 3)
+R_SD, R_SB = float(os.environ.get("R_SD", "15")), float(os.environ.get("R_SB", "0.02"))
+
+
+def refine_clip(c, choice, start, a, tt, D):
+    """Per-clip shift dl (m) and distance scale b around the drive placement: clip yaw vs map curvature x speed,
+    Gaussian priors keep the clip near its stitched position (R_SD m) and scale near 1 (R_SB)."""
+    t, y = YAW[c]
+    y = y.astype(np.float64)
+    _, _, v = dist_fn(c)
+    vt = np.interp(t, (np.arange(len(v)) + 0.5) * 0.02, v)
+    dt = np.interp(t, tt, D)
+    k, Lc = KM[choice], L[choice]
+    xb = np.arange(len(k) + 1) * (Lc / len(k))
+    kk = np.r_[k, k[0]]
+    pos = (start + R_DL[:, None, None] + a * R_B[None, :, None] * dt[None, None, :]) % Lc
+    kp = np.interp(pos, xb, kk)
+    ll = -0.5 * ((y - kp * vt) ** 2).sum(-1) / SIG ** 2
+    ll += -0.5 * (R_DL[:, None] / R_SD) ** 2 - 0.5 * ((R_B[None, :] - 1) / R_SB) ** 2
+    i, j = np.unravel_index(ll.argmax(), ll.shape)
+    return float(R_DL[i]), float(R_B[j])
+
+
 def place(ids, p, choice, fit, s0):
     """Rows for clips of one component given its circuit choice."""
     ll, o, a = fit[choice]
@@ -213,7 +238,8 @@ def place(ids, p, choice, fit, s0):
     for c, pi in zip(ids, p):
         tt, D, _ = dist_fn(c)
         T = n_fr[c] / 50.0
-        pos = o + a * (pi + np.interp(np.r_[0.0, QS * T, T], tt, D))
+        dl, bs = refine_clip(c, choice, o + a * pi, a, tt, D) if REFINE and c in YAW else (0.0, 1.0)
+        pos = o + a * pi + dl + a * bs * np.interp(np.r_[0.0, QS * T, T], tt, D)
         rows[c] = dict(track=choice, fs=(pos[0] % Lc) / Lc, fe=(pos[-1] % Lc) / Lc, f6=(pos[1:7] % Lc) / Lc)
     return rows
 
@@ -344,6 +370,42 @@ def test_run():
           f"(São Paulo expected 1,747)", flush=True)
 
 
+def diag_pool(ids_all, cands, tag):
+    """Per drive: is the clip-level yaw fit at the drive placement good, or do clips prefer another offset?"""
+    _, info, fits = run_pool(ids_all, cands)
+    sh = np.arange(-300, 301, 5.0)
+    out = []
+    for comp, (ids, pp, fit, s0) in fits.items():
+        ch = max(fit, key=lambda c: fit[c][0])
+        ll_, o, a = fit[ch]
+        k, Lc = KM[ch], L[ch]
+        xb = np.arange(len(k) + 1) * (Lc / len(k)); kk = np.r_[k, k[0]]
+        for c, pi in zip(ids, pp - s0):
+            if c not in YAW:
+                continue
+            t, y = YAW[c]; y = y.astype(np.float64)
+            tt, D, v = dist_fn(c)
+            vt = np.interp(t, (np.arange(len(v)) + 0.5) * 0.02, v)
+            pos = (o + a * (pi + np.interp(t, tt, D)))[None, :] + sh[:, None]
+            ll = -0.5 * ((y - np.interp(pos % Lc, xb, kk) * vt) ** 2).sum(-1) / SIG ** 2
+            l0 = -0.5 * (y ** 2).sum() / SIG ** 2
+            j = int(ll.argmax())
+            out.append(dict(comp=comp, clip=c, n_s=len(y), gain=(ll[60] - l0) / len(y), best_shift=sh[j],
+                            better=(ll[j] - ll[60])))
+    d = pd.DataFrame(out)
+    g = d.groupby("comp").agg(n=("clip", "size"), gain=("gain", "median"),
+                              far=("best_shift", lambda x: float((np.abs(x) > 40).mean())),
+                              med_shift=("best_shift", "median"), better=("better", "median"))
+    print(f"[diag {tag}] per drive: median per-sample LL gain over straight-line, share of clips preferring |shift|>40 m")
+    print(g.round(2).to_string(), flush=True)
+    d.to_csv(OUT / f"diag_{tag}.csv", index=False)
+
+
+if os.environ.get("MODE") == "diag":
+    for gi, tri in enumerate(TRIPLES):
+        ids = [c for c in E["clip_ids"] if c in tr.index and tr.at[c, "track"] in tri]
+        diag_pool(ids, list(tri), f"sim{gi}")
+    diag_pool([c for c, s in zip(E["clip_ids"], E["split"]) if s == 1], UNSEEN, "test")
 if os.environ.get("MODE", "sim") in ("sim", "both"):
     sim_eval()
 if os.environ.get("MODE", "sim") in ("test", "both"):
