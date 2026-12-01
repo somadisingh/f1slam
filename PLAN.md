@@ -147,6 +147,8 @@ smoke set → not adopted; CV/SIG/BETA/EPS insensitive (±0.002). **First submis
 Test predictions put Bahrain at exactly 137 clips (= organiser's count) but inflate Japanese (1,020) and US (872):
 the ~3k clips from São Paulo / Miami / Dutch are being forced onto look-alike seen circuits. Expected LB ≈
 20/23 × 0.92 ≈ 0.80 until A4 (open-set rejection) + B4 (geometry) handle them.
+**Public LB (2026-12-01): 0.79866** — matches the prediction; implies seen-track test score ≈ 0.918 ≈ OOF 0.9226,
+so the lap-grouped OOF is a reliable proxy. Each unseen circuit solved is worth up to +0.043.
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.
