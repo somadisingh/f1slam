@@ -1,0 +1,16 @@
+# Track B submission files
+
+Every file is a full Kaggle submission (10,440 rows: clip_id, track, fraction_start, fraction_end, x1..y6). For details see `docs/trackB_log.md` (status table) and `docs/holdout_log.md`.
+
+| File | What | LB / expected |
+|---|---|---|
+| **`sub_v4j_unseenstack.csv`** (md5 7ad1ba6f…) | v4h_ts + unseen rows corrected for the yaw-model lag (unseen residual stacker, §15) | expected ≈ 0.923, **submit this one** |
+| `sub_v4h_ts.csv` (2831ab91…) | v4h + unseen rows rebuilt with test audio ×1/1.0225 (§14) | expected ≈ 0.921 |
+| `sub_v4h_endstack3.csv` (3fb9b612…) | v4g stacker + three frame-alignment runs (§13) | expected ≈ 0.920 |
+| `sub_v4g_endstack.csv` (10457633…) | v4f + seen residual end stacker (§13) | expected ≈ 0.919 |
+| `sub_v4f_unseen_pseudo.csv` (9921eae8…) | v4e + unseen pseudo-label kNN refinement (§8) | expected ≈ 0.913 |
+| `sub_v4e_pathaudio_ends.csv` (67aa5161…) | v4c + audio-shaped path points and start/end refit (§7) | expected ≈ 0.912 |
+| `sub_v4d_pathaudio.csv` (b2535566…) | v4c + audio-shaped path points (§6) | not submitted |
+| `sub_v4c_drive_refine.csv` (74f0efb8…) | v4a + per-clip refinement in drives | not submitted |
+| `sub_v4b_drive_span06.csv` (0137d5b0…) | v4a + seen span blended with audio distance | 0.90392 |
+| `sub_v4a_drive.csv` (9430af55…) | v3 + whole-drive matching for unseen circuits | 0.90625 |
