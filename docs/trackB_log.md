@@ -12,7 +12,8 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4c (built, not submitted) | v4a + per-clip refinement in drives (`REFINE=1 R_SD=15`); `output/sub/sub_v4c_drive_refine.csv`, md5 74f0efb8… | gate: folds +0.0006, holdout +0.0009 (below the +0.005 gate) |
 | v4d (built, not submitted) | v4c + audio-shaped path points on seen rows (`analysis/path_audio.py`, W=0.7); `output/sub/sub_v4d_pathaudio.csv`, md5 b2535566… | holdout seen +0.0051 (CI90 +0.0038…+0.0062) → est-LB ≈ +0.0044 over v4c |
 | v4e (built) | v4c + audio-shaped path points **and** start/end refit on seen rows (`FSFE=1 WF=0.5 W=0.7`); `output/sub/sub_v4e_pathaudio_ends.csv`, md5 67aa5161… | **gate passes**: folds est-LB +0.0069 over v4a (seen CI95 +0.0080…+0.0087), holdout +0.0059 → expected LB ≈ 0.912 |
-| **v4f (built, ready to submit; supersedes v4e)** | v4e + unseen rows from pseudo-label kNN refinement on top of the drives (`src/drive_refine.py`, `aud12_fit`, 2 rounds, w = 1); `output/sub/sub_v4f_unseen_pseudo.csv`, md5 9921eae8… | gate passes: folds est-LB +0.0078 over v4a (v4e +0.0069, unseen sim +0.0071 × 3/23); with test-like audio noise the unseen gain is +0.0143 (× 3/23 = +0.0019) → expected LB ≈ 0.913 |
+| v4f (built; superseded by v4g) | v4e + unseen rows from pseudo-label kNN refinement on top of the drives (`src/drive_refine.py`, `aud12_fit`, 2 rounds, w = 1); `output/sub/sub_v4f_unseen_pseudo.csv`, md5 9921eae8… | gate passes: folds est-LB +0.0078 over v4a (v4e +0.0069, unseen sim +0.0071 × 3/23); with test-like audio noise the unseen gain is +0.0143 (× 3/23 = +0.0019) → expected LB ≈ 0.913 |
+| **v4g (built, ready to submit; supersedes v4f)** | v4f + residual end stacker on seen rows (§13: alignment, median-speed-profile and audio-shape features; corrects fs, fe and the six path points) + 638 exact-footage test rows kept at their copied labels; `output/sub/sub_v4g_endstack.csv`, md5 10457633… | gate passes: folds seen +0.0067 (CI95 +0.0062…+0.0072) → est-LB +0.0058 over v4f; holdout +0.0066 → expected LB ≈ 0.919 |
 
 Goal: 0.92 public.
 
@@ -196,16 +197,19 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   | + six path points corrected too (`PATH_STACK=1`), shape-only | ends+path +0.0051 (path alone +0.0008) | +0.0049 (path alone +0.0002) | – |
   | **+ frame-alignment deltas and confidences as features (`ALIGN`, §12), shape-only, a=1.0** | **+0.0056 (+0.0053…+0.0060)** | **+0.0057 (+0.0048…+0.0068)** | scale-free |
 
-  Median errors (alignment variant): OOF start 4.55 → 4.00 m, span 6.20 → 4.93 m; holdout start 4.33 → 3.75 m, span 6.62 → 5.16 m. Trained on clean audio, the audio-distance variant loses its edge under test-like noise; trained with the same noise injected (`NOISE_TR`) it keeps it (+0.0055). Path points don't learn much (along-track point errors aren't predictable from these features). With alignment the fold gain is +0.0056 seen = est-LB +0.0049, at the gate.
+  | **+ six path points (`PATH_STACK=1`), alignment features, shape-only, a=1.0 → v4g** | **+0.0067 (+0.0062…+0.0072)** | **+0.0066 (+0.0055…+0.0081)** | scale-free |
+  | same with the noise-trained audio distance ratio | +0.0069 (+0.0064…+0.0075) | – | +0.0071 |
+
+  Median errors (alignment variant): OOF start 4.55 → 4.00 m, span 6.20 → 4.93 m; holdout start 4.33 → 3.75 m, span 6.62 → 5.16 m. Trained on clean audio, the audio-distance variant loses its edge under test-like noise; trained with the same noise injected (`NOISE_TR`) it keeps it (+0.0055). Path points don't learn much (along-track point errors aren't predictable from these features). With alignment the ends alone give +0.0056 seen; adding the path points (+0.0011) brings it to +0.0067 = est-LB +0.0058, above the gate. v4g uses the shape-only variant: the noise-trained audio one is only +0.0002 better and depends more on how the test audio behaves.
 
 - **Exact-footage test rows** (`src/overlap_detect.py`): v3's overlap branch copied train labels onto test clips that share footage with a train clip, so those rows are near-exact and later corrections should skip them. Median over three probe frames of the best thumbnail NCC against all train frames of the track: other-lap train pairs max 0.994 (1,200 checks), shared footage median 0.9997. Threshold 0.995 → 638 of 7,108 seen test rows (`preds/end_stack/overlap_detect.csv`). v4e's FSFE had moved them by a median 1.0 m (other rows 2.1 m); v4g keeps their v4c values.
 
 ## Running now (claims, so we don't duplicate)
 
-- `f1b_align` array (60 tasks, `preds/align_seg2full`) and `f1b_endstack` jobs (`preds/end_stack`), both mine.
+- Nothing running. Outputs: `preds/align_seg2full` (alignment), `preds/end_stack` (stacker rows, detector).
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
 
-1. Submit v4f (expected ≈ 0.913).
+1. Submit v4g (expected ≈ 0.919; v4f ≈ 0.913 is the fallback).
 2. Stack v4e's path/end refit on your Track A chain rows once they're shareable. That's the main route left to 0.92: the remaining seen loss is start/end.
