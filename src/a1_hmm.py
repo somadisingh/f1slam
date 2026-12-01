@@ -188,14 +188,16 @@ def decode_clip(c):
         ll, path, g0 = decode_track(le, times, t)
         pos = (path + 0.5) * P["BIN"]
         tt = np.r_[times, T] if T > times[-1] else times
-        if P["REFINE"]:
-            pp = refine(pos, times, tt, ii, jj, nf, w, L, t)
+        v_end = G["prof"][t][min(path[-1], nb - 1)]
+        pv = np.r_[pos, pos[-1] + v_end * (T - times[-1])] if T > times[-1] else pos
+        pv = np.maximum.accumulate(np.clip(pv, 0, L))
+        if P["REFINE"]:  # 1: refined trajectory for everything; 2: refined for the path only (fs/fe from Viterbi)
+            pr = np.maximum.accumulate(np.clip(refine(pos, times, tt, ii, jj, nf, w, L, t), 0, L))
+            pp = pr if P["REFINE"] == 1 else pv
         else:
-            v_end = G["prof"][t][min(path[-1], nb - 1)]
-            pp = np.r_[pos, pos[-1] + v_end * (T - times[-1])] if T > times[-1] else pos
-        pp = np.maximum.accumulate(np.clip(pp, 0, L))
+            pr = pp = pv
         fs, fe = pp[0] / L, np.interp(T, tt, pp) / L
-        f6 = np.interp(QS * T, tt, pp) / L
+        f6 = np.interp(QS * T, tt, pr) / L
         centres = (np.arange(nb) + 0.5) * P["BIN"]
         m0 = (g0 * centres).sum()
         sd0 = np.sqrt((g0 * (centres - m0) ** 2).sum())
