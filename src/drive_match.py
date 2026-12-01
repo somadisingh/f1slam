@@ -87,7 +87,17 @@ else:
     np.savez(yc, yaw=yaw_g)
     del F, Fg
 print("yaw ready", flush=True)
-YAW = {c: (fg["t"][fg["offsets"][i]:fg["offsets"][i + 1]], yaw_g[fg["offsets"][i]:fg["offsets"][i + 1]])
+# The yaw model lags: its yaw at t matches the telemetry heading rate at t - 0.15...0.2 s on 4 of the 6 sim circuits
+# (docs/trackB_log.md section 15). YAW_LAG (s) moves the yaw time stamps back by that much before the map fit.
+_YL = float(os.environ.get("YAW_LAG", "0"))
+# YAW_LAGS "track=lag:track=lag" overrides YAW_LAG per candidate circuit (in the fit and the per-clip refine)
+LAGS = {k: float(v) for k, v in (x.split("=") for x in os.environ.get("YAW_LAGS", "").split(":") if x)}
+
+
+def xlag(circ):
+    """Extra yaw time shift (s) for a candidate circuit on top of the global YAW_LAG already in YAW."""
+    return LAGS.get(circ, _YL) - _YL
+YAW = {c: (fg["t"][fg["offsets"][i]:fg["offsets"][i + 1]] - _YL, yaw_g[fg["offsets"][i]:fg["offsets"][i + 1]])
        for i, c in enumerate(fg["clip_ids"])}
 
 # ---------------- audio speed -> distance d(t)
@@ -203,20 +213,28 @@ def stitch(ids):
 
 def fit_component(ids, p, cands):
     """Log-likelihood over offsets for each circuit and scale; returns {c: (ll_best, o_m, a)} and the ll curves."""
-    s_all, y_all, v_all = [], [], []
+    s_all, y_all, v_all, keep = [], [], [], []
     for c, pi in zip(ids, p):
         if c not in YAW:
             continue
         t, y = YAW[c]
         tt, D, v = dist_fn(c)
+        keep.append((pi, t, tt, D, v))
         s_all.append(pi + np.interp(t, tt, D))
         y_all.append(y)
         v_all.append(np.interp(t, (np.arange(len(v)) + 0.5) * 0.02, v))
     s, y, v = np.concatenate(s_all), np.concatenate(y_all).astype(np.float64), np.concatenate(v_all)
     s0 = s.min()
     s = s - s0
+    s_base, v_base = s, v
     out = {}
     for c in cands:
+        dx = xlag(c)
+        if dx:  # this circuit's own lag: positions and speeds at t - dx
+            s = np.concatenate([pi + np.interp(t - dx, tt, D) for pi, t, tt, D, _ in keep]) - s0
+            v = np.concatenate([np.interp(t - dx, (np.arange(len(vv)) + 0.5) * 0.02, vv) for _, t, _, _, vv in keep])
+        else:
+            s, v = s_base, v_base
         k = KM[c]
         nb = len(k)
         best = (-np.inf, 0.0, 1.0)
@@ -232,7 +250,7 @@ def fit_component(ids, p, cands):
             if ll[o] > best[0]:
                 best = (float(ll[o]), o * DS, a)
         out[c] = best
-    return out, s, s0
+    return out, s_base, s0
 
 
 REFINE = os.environ.get("REFINE", "0") == "1"
@@ -245,6 +263,7 @@ def refine_clip(c, choice, start, a, tt, D):
     """Per-clip shift dl (m) and distance scale b around the drive placement: clip yaw vs map curvature x speed,
     Gaussian priors keep the clip near its stitched position (R_SD m) and scale near 1 (R_SB)."""
     t, y = YAW[c]
+    t = t - xlag(choice)
     y = y.astype(np.float64)
     _, _, v = dist_fn(c)
     vt = np.interp(t, (np.arange(len(v)) + 0.5) * 0.02, v)

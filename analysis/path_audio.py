@@ -12,6 +12,9 @@ usage:
   python analysis/path_audio.py build <data> <sub.csv> <test_speed.npz> <out.csv> [rows: seen|all]
   python analysis/path_audio.py oof <data> <a1_oof_predictions.csv> <speed_folds.npz> <folds.csv>
     (fold check: OOF A1 rows with x1..y6, fold-trained audio speeds; lap-bootstrap 95 % CI, est-LB = 20/23 x gain)
+env RATE=1: the audio distance is turned into track fraction through a learned per-location rate g(f) = d(fraction * L) /
+    d(distance driven) (racing line vs map line; median over train telemetry, 2 m bins, holdout laps excluded and, in
+    oof mode, the clip's own fold excluded) instead of fraction proportional to distance.
 env ROWS_OUT (oof / holdout: write the new rows), FSFE=1 (fit fs/fe too; WF weight of fitted ends, WE LS weight of end anchors), W (default 0.7), MAXDEV (max |c1 - 1| allowed, default 0.15: larger means the shapes disagree; keep A1).
 """
 import os
@@ -32,6 +35,7 @@ MAXDEV = float(os.environ.get("MAXDEV", "0.15"))
 FSFE = os.environ.get("FSFE", "0") == "1"  # also fit start/end: anchors fs (prof 0) and fe (prof 1) join the six points
 WF = float(os.environ.get("WF", "0.5"))  # weight of the fitted fs/fe vs A1's
 WE = float(os.environ.get("WE", "1.0"))  # LS weight of the two end anchors relative to a path point
+RATE = os.environ.get("RATE", "0") == "1"
 UNSEEN = {"2025_dutch", "2025_miami", "2025_são_paulo"}
 COLS = [c for k in range(1, 7) for c in (f"x{k}", f"y{k}")]
 mode, DATA = sys.argv[1], Path(sys.argv[2])
@@ -68,19 +72,62 @@ def proj(t, p, fs, fe):
 
 def load_speed(p):
     z = np.load(p)
-    off = z["offsets"]
-    return {c: z["speed"][off[i]:off[i + 1]].astype(np.float64) for i, c in enumerate(z["clip_ids"])}
+    off, speed, ids = z["offsets"], z["speed"], z["clip_ids"]  # each npz key access decompresses the whole array
+    return {c: speed[off[i]:off[i + 1]].astype(np.float64) for i, c in enumerate(ids)}
 
 
-def profile(v):
+_G, _TEL, _LEN = {}, None, {}
+RBIN = 2.0
+
+
+def rate(t, excl):
+    """g(f) per 2 m bin for track t from train telemetry without holdout laps and without fold `excl`."""
+    global _TEL
+    key = (t, excl)
+    if key not in _G:
+        if _TEL is None:
+            tr_ = pd.read_csv(DATA / "train.csv").set_index("clip_id")
+            fo_ = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id")
+            _TEL = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "t_s", "track_fraction", "speed_mps"])
+            _TEL["track"] = _TEL.clip_id.map(tr_.track)
+            _TEL["fold"] = _TEL.clip_id.map(fo_.fold)
+        if t not in _LEN:
+            _LEN[t] = resample(DATA, t)[1]
+        Lt = _LEN[t]
+        g = _TEL[(_TEL.track == t) & (_TEL.fold != -1) & (_TEL.fold != excl)]
+        nb = int(np.ceil(Lt / RBIN))
+        num, den = np.zeros(nb), np.zeros(nb)
+        for _, x in g.groupby("clip_id"):
+            u = np.unwrap(x.track_fraction.to_numpy() * 2 * np.pi) / (2 * np.pi)
+            v = x.speed_mps.to_numpy()
+            b = np.minimum((np.mod(u[:-1], 1) * nb).astype(int), nb - 1)
+            np.add.at(num, b, np.diff(u) * Lt)
+            np.add.at(den, b, 0.5 * (v[1:] + v[:-1]) * np.diff(x.t_s.to_numpy()))
+        gr = pd.Series(np.where(den > 50, num / np.maximum(den, 1e-6), np.nan)).interpolate(limit_direction="both").to_numpy()
+        k = 5
+        _G[key] = np.convolve(np.r_[gr[-k:], gr, gr[:k]], np.ones(2 * k + 1) / (2 * k + 1), "same")[k:-k]
+    return _G[key]
+
+
+def profile(v, t=None, fs=None, excl=None):
+    if RATE and t is not None:  # distance driven -> map metres through the per-location rate, then normalised
+        gr = rate(t, excl)
+        nb, Lt = len(gr), _LEN[t]
+        f, M = fs, np.zeros(len(v) + 1)
+        for i, vi in enumerate(v):
+            dm = gr[min(int(np.mod(f, 1) * nb), nb - 1)] * max(vi, 1.0) * 0.02
+            f += dm / Lt
+            M[i + 1] = M[i] + dm
+        tt = np.arange(len(v) + 1) * 0.02
+        return np.interp(QS * tt[-1], tt, M) / max(M[-1], 1e-6)
     tt = np.arange(len(v) + 1) * 0.02
     D = np.r_[0.0, np.cumsum(v) * 0.02]
     return np.interp(QS * tt[-1], tt, D) / max(D[-1], 1e-6)
 
 
-def reshape(t, fs, fe, fa, v):
+def reshape(t, fs, fe, fa, v, excl=None):
     """fa: A1 path fractions (unwrapped near fs). Returns new xy (6,2) and the fitted scale c1."""
-    pr = profile(v)
+    pr = profile(v, t, fs, excl)
     c1, c0 = np.polyfit(pr, fa, 1)
     span = fa[-1] - fa[0]
     dev = abs(c1 * (pr[-1] - pr[0]) / span - 1) if span > 0 else np.inf
@@ -89,9 +136,9 @@ def reshape(t, fs, fe, fa, v):
     return m2xy(t, W * (c0 + c1 * pr) + (1 - W) * fa), dev
 
 
-def reshape_ends(t, fs, fe, fa, v):
+def reshape_ends(t, fs, fe, fa, v, excl=None):
     """Like reshape, but the fit also uses fs and fe (unwrapped, fe > fs) and returns new (fs, fe) mod 1 too."""
-    pr = profile(v)
+    pr = profile(v, t, fs, excl)
     x, y = np.r_[0.0, pr, 1.0], np.r_[fs, fa, fe]
     w = np.r_[WE, np.ones(6), WE]
     c1, c0 = np.polyfit(x, y, 1, w=np.sqrt(w))
@@ -199,10 +246,11 @@ elif mode == "oof":
         fs = r.fraction_start
         fe = fs + (r.fraction_end - fs) % 1
         fa = proj(r.track, r[COLS].to_numpy(float).reshape(6, 2), fs, fe)
+        k = int(o.at[cid, "fold"])
         if FSFE:
-            xy, nfs, nfe, dev = reshape_ends(r.track, fs, fe, fa, sp[cid])
+            xy, nfs, nfe, dev = reshape_ends(r.track, fs, fe, fa, sp[cid], k)
         else:
-            xy, dev = reshape(r.track, fs, fe, fa, sp[cid])
+            xy, dev = reshape(r.track, fs, fe, fa, sp[cid], k)
         devs.append(dev)
         if xy is not None:
             new.loc[cid, COLS] = xy.reshape(-1)
