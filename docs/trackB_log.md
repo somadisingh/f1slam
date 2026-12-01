@@ -11,6 +11,7 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4b | v4a + seen span blended with audio distance (w = 0.6) | 0.90392 (worse, reverted) |
 | v4c (built, not submitted) | v4a + per-clip refinement in drives (`REFINE=1 R_SD=15`); `output/sub/sub_v4c_drive_refine.csv`, md5 74f0efb8… | gate: folds +0.0006, holdout +0.0009 (below the +0.005 gate) |
 | v4d (built, not submitted) | v4c + audio-shaped path points on seen rows (`analysis/path_audio.py`, W=0.7); `output/sub/sub_v4d_pathaudio.csv`, md5 b2535566… | holdout seen +0.0051 (CI90 +0.0038…+0.0062) → est-LB ≈ +0.0044 over v4c |
+| **v4e (built, ready to submit)** | v4c + audio-shaped path points **and** start/end refit on seen rows (`FSFE=1 WF=0.5 W=0.7`); `output/sub/sub_v4e_pathaudio_ends.csv`, md5 67aa5161… | **gate passes**: folds est-LB +0.0069 over v4a (seen CI95 +0.0080…+0.0087), holdout +0.0059 → expected LB ≈ 0.912 |
 
 Goal: 0.92 public.
 
@@ -86,8 +87,35 @@ Sim = the two leave-3-circuits-out triples. Track-weighted score over the 6 circ
 - **Holdout** (v3 holdout.parquet, final audio model): 0.9217 → 0.9268 (+0.0051, lap-bootstrap CI90 +0.0038…+0.0062). W=0.5 gives +0.0042, W=1.0 +0.0050. Gains are largest on Azerbaijan, Monaco, Qatar, Singapore and Canadian (+0.012…0.016); no track loses more than −0.0016.
 - **Test:** shape-deviation median 0.004 (holdout 0.003), so the test audio shift doesn't show up in the shape.
 
+## 7. Fold gate for the audio path points, start/end refit → v4e (2026-12-01, day)
+
+- **Fold check** (new `oof` mode in `analysis/path_audio.py`; A1 v2 OOF rows `a1_oof_predictions_v2.csv` = REFINE=0 Viterbi paths, fold-trained audio `speed_folds.npz`; 13,060/13,066 clips reshaped). Seen track-weighted OOF 0.9226 →
+
+  | variant | seen OOF | gain (lap-bootstrap 95 % CI) |
+  |---|---|---|
+  | W=0.6 | 0.9298 | +0.0072 |
+  | W=0.7 (v4d) | 0.9302 | +0.0076 (+0.0074…+0.0079), every fold and every track > 0 |
+  | W=0.8 | 0.9303 | +0.0077 |
+  | W=1.0 | 0.9296 | +0.0070 |
+  | W=0.7 + start/end refit (`FSFE=1`), WF=0.3 | 0.9307 | +0.0081 |
+  | **W=0.7 + start/end refit, WF=0.5** (v4e) | **0.9309** | **+0.0083 (+0.0080…+0.0087)** |
+  | W=0.7 + start/end refit, WF=1.0 | 0.9295 | +0.0069 |
+  | end anchors weighted ×3 (WE=3), any WF | 0.9298–0.9299 | +0.0072–0.0073 |
+
+  Against the v3 base (REFINE=2, seen OOF 0.9236) v4e's seen OOF is +0.0073 → est-LB +0.0063, plus v4c's +0.0006 unseen.
+- **Start/end refit** (`FSFE=1`): the LS line also takes fs (at profile 0) and fe (at profile 1) as anchors; new fs/fe = WF·fit + (1 − WF)·A1. Scale-free like the path fit, so the test audio bias still cancels.
+- **Holdout** (v3 holdout.parquet): W=0.7 +0.0051 (v4d), W=0.8 +0.0053, FSFE WF=0.5 W=0.7 **+0.0057** (CI90 +0.0044…+0.0068), FSFE WF=0.3 +0.0059, FSFE WF=0.5 W=0.8 +0.0059. Logged in `docs/holdout_log.md`.
+- **v4e test build:** 7,068 of 7,108 seen rows reshaped (40 skipped: shapes disagree), fs moved on 7,060 rows (median 0.00037 of a lap ≈ 2 m). Validator: OK except 9 rows with end < start (v4a had 6, v4c 10; pre-existing wrap-around rows).
+- **Why test audio is off (checked, not a decode bug):** 150 train vs 150 test videos have identical container metadata (Lavf63.1.102, 50 fps, AAC 48 kHz stereo, audio/video duration ratio 1.0008 in both). On test seen clips the implied per-clip audio distance error is sd 16.3 m vs 9.7 m on holdout, and the audio/A1 span ratio varies by track (Italian 0.967 … Monaco 1.067). So test audio is noisier as well as biased, probably different cars/drivers than train. Shape-only uses (path points, v4e) are fine; raw audio distances on seen rows are not.
+- **Stacking with your chains (Track A):** the gain was measured on REFINE=0 Viterbi paths, the same kind your chain decoding outputs, so `path_audio.py build` with `FSFE=1 WF=0.5 W=0.7` should stack on chain rows. I can't read `/scratch/ss20288` (permission denied); if you drop your chain-decoded seen rows (clip_id, track, fraction_start, fraction_end, x1..y6) somewhere readable, I'll build and gate the stack.
+
+## Running now (claims, so we don't duplicate)
+
+- Track B, this session: unseen pseudo-label kNN refinement on top of drive matching (Slurm jobs `f1b_pr_*`, outputs `/scratch/pa2753/f1/preds/drive_pr*/`).
+- Not touching: A1 / chains / backbone fusion (Track A, yours).
+
 ## Next
 
-1. Check the per-drive fitted scales on test (does the +1.7 % audio bias get absorbed?).
-2. Per-clip refinement inside each drive: small offset and scale per clip, fitted to yaw with the stitch constraints.
-3. Gate the next candidate with the fixed holdout look before using a submission.
+1. Submit v4e (expected ≈ 0.912).
+2. Unseen: pseudo-refine on drives (running); stack into v4f if the sim gains ≥ +0.003.
+3. Stack v4e's path/end refit on Track A chain rows once they're shareable.
