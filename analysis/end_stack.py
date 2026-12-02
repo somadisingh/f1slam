@@ -42,6 +42,9 @@ PATH = os.environ.get("PATH_STACK", "0") == "1"  # also correct the six path poi
 ALIGN = os.environ.get("ALIGN")  # src/frame_align.py output dir: alignment deltas become features
 ALIGN_KS = [int(k) for k in os.environ.get("ALIGN_KS", "1:3:5:10:20").split(":")]
 NOISE_TR = [float(x) for x in os.environ.get("NOISE_TR", "0:0").split(":")]  # train-time audio noise for the ad feature
+# src/sift_ends.py outputs (dirs of shard_*.csv, ":"-separated; later dirs override earlier ones per (role, clip, end)):
+# SIFT-matched end position as a delta (m) against the current end, plus its inlier / lap-count confidence
+SIFT = os.environ.get("SIFT")
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 COLS = [c for k in range(1, 7) for c in (f"x{k}", f"y{k}")]
 BIN = 2.0
@@ -211,6 +214,30 @@ def add_align(f, rows, role):
     return f
 
 
+SIF = None
+if SIFT:
+    SIF = pd.concat([pd.concat([pd.read_csv(f) for f in sorted(Path(d).glob("shard_*.csv"))]).assign(_o=n)
+                     for n, d in enumerate(SIFT.split(":"))])
+    SIF = SIF.sort_values("_o").drop_duplicates(["role", "clip_id", "end"], keep="last").set_index(["role", "end", "clip_id"])
+
+
+def add_sift(f, rows, role):
+    """SIFT end match vs the current ends: signed delta (m, seam-unwrapped), its spread across laps and inlier count."""
+    if SIF is None:
+        return f
+    Lv = rows.track.map(L).to_numpy()
+    for se, col, en in (("s", "fraction_start", "start"), ("e", "fraction_end", "end")):
+        key = (role, en)
+        a = SIF.loc[key].reindex(rows.index) if key in SIF.index.droplevel(2) else pd.DataFrame(index=rows.index)
+        okk = a.get("ok", pd.Series(0, index=rows.index)).fillna(0).to_numpy() > 0
+        g = lambda c: a[c].to_numpy(float) if c in a else np.full(len(rows), np.nan)
+        f[f"sf_d{se}"] = np.where(okk, ((g("sift_frac") - rows[col].to_numpy() + 0.5) % 1 - 0.5) * Lv, np.nan)
+        f[f"sf_m{se}"] = np.where(okk, ((g("sift_med") - rows[col].to_numpy() + 0.5) % 1 - 0.5) * Lv, np.nan)
+        f[f"sf_n{se}"] = np.where(okk, g("n_inl"), np.nan)
+        f[f"sf_l{se}"] = np.where(okk, g("nlap"), np.nan)
+    return f
+
+
 def errs(rows):
     t = tr.loc[rows.index]
     Lv = rows.track.map(L).to_numpy()
@@ -346,7 +373,7 @@ if NOISE_TR[0] > 0 or NOISE_TR[1] > 0:
     elo = {x: rng.normal(0, NOISE_TR[0]) for x in set(lpo.values())}
     spo = {c: v * (1 + elo.get(lpo.get(c), 0)) * (1 + rng.normal(0, NOISE_TR[1])) for c, v in spo.items()}
     print(f"OOF (training) audio noise lap {NOISE_TR[0]} clip {NOISE_TR[1]}", flush=True)
-F = add_align(feats(oof, spo, dur), oof, "oof")
+F = add_sift(add_align(feats(oof, spo, dur), oof, "oof"), oof, "oof")
 if not AUD:
     F = F.drop(columns=[c for c in ["ad"] if c in F])
 es, ee = errs(oof)
@@ -384,7 +411,7 @@ if NOISE[0] > 0 or NOISE[1] > 0:  # test-like audio: speeds x (1 + e_lap)(1 + e_
     el = {x: rng.normal(0, NOISE[0]) for x in set(lp.values())}
     sph = {c: v * (1 + el.get(lp.get(c), 0)) * (1 + rng.normal(0, NOISE[1])) for c, v in sph.items()}
     print(f"holdout audio noise lap {NOISE[0]} clip {NOISE[1]}", flush=True)
-Fh = add_align(feats(ho, sph, dur), ho, "ho")[F.columns]
+Fh = add_sift(add_align(feats(ho, sph, dur), ho, "ho"), ho, "ho")[F.columns]
 report("holdout", ho, ms_.predict(Fh), me_.predict(Fh), true_paths(ho.index), tr,
        mp_.predict(pfeats(Fh, ho)) if PATH else None)
 
@@ -395,7 +422,7 @@ if TEST_ROWS:
     spt = load_speed(SP_TEST, 1)
     dte = {c: (len(v) - 1) * 0.02 for c, v in spt.items()}  # no test.csv: duration from the 50 Hz audio speed length (train: len - 1 = 50 x duration)
     te = te[te.index.isin(list(dte))]
-    Ft = add_align(feats(te, spt, dte), te, "test")[F.columns]
+    Ft = add_sift(add_align(feats(te, spt, dte), te, "test"), te, "test")[F.columns]
     new = apply(te, ms_.predict(Ft), me_.predict(Ft), BEST_A)
     if PATH:
         new = apply_path(new, mp_.predict(pfeats(Ft, te)), BEST_A)
