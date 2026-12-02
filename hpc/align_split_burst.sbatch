@@ -4,21 +4,23 @@
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=80G
-#SBATCH --time=01:00:00
-#SBATCH --array=0-3
+#SBATCH --time=00:45:00
+#SBATCH --array=0-11
 #SBATCH --output=/scratch/ss20288/f1/logs/asplit_%A_%a.out
 # Burst reclaims nodes about every hour (all running jobs CANCELLED by root, not requeued), so a 40-min frame_align
-# task can fail forever. This reruns every unfinished align task (lock without `done`) as NS=4 parts:
-# part s = src/frame_align.py chunk (k + 3 s) of 12, i.e. sorted(Q)[k::3] split four ways; the last part to finish
+# task can fail forever (A100 nodes run ~8 s/clip, so even 4 parts took > 30 min). This reruns every unfinished align
+# task (lock without `done`) as NS=12 parts: part s = src/frame_align.py chunk (k + 3 s) of 3 NS, i.e. sorted(Q)[k::3]
+# split NS ways; the last part to finish
 # merges them (rows sorted by clip_id = frame_align's own query order) into align_<track>_<k>.csv and marks the task done.
 # Submitted once per account and on both A100 partitions; each part is run by the first copy that takes its lock.
 #   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
 #     env -u SLURM_GET_USER_ENV sbatch -A $a --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch
+#     env -u SLURM_GET_USER_ENV sbatch -A $a -p n2c48m24 --gres=none --cpus-per-task=16 --mem=20G --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch
 #     env -u SLURM_GET_USER_ENV sbatch -A $a -p c24m170-a100-2 --gres=gpu:2 --cpus-per-task=16 --mem=160G --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch; done
 set -euo pipefail
 R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}
-NS=4
+NS=${NS:-12}
 s=$SLURM_ARRAY_TASK_ID
 AR=$R/rebuild/$TAG/align
 L=$AR/.locks
@@ -41,13 +43,14 @@ for d in $L/seg*; do
   [ -f $d/done ] && continue
   n=$(basename $d); SEG=${n#seg}; SEG=${SEG%_*}; TASK=${n##*_}
   T=${SEEN_TRACKS[$((TASK / 3))]}; k=$((TASK % 3)); ck=$((k + 3 * s))
-  P=$AR/parts/seg${SEG}_$TASK; mkdir -p $P
+  [ $s -lt $NS ] || continue
+  P=$AR/parts$NS/seg${SEG}_$TASK; mkdir -p $P
   if [ ! -f $P/align_${T}_$ck.csv ] && take $P/.lock_$s; then
-    echo "seg $SEG task $TASK ($T chunk $k) part $s: frame_align chunk $ck/12 ($(date '+%T'))"
+    echo "seg $SEG task $TASK ($T chunk $k) part $s: frame_align chunk $ck/$((3 * NS)) ($(date '+%T'))"
     (cd $R/repo && env -u QPTS -u SHAPE OMP_NUM_THREADS=$nt OPENBLAS_NUM_THREADS=$nt MKL_NUM_THREADS=$nt \
        SEG=$SEG QSTEP=2 OOF_CSV=$I/a1_oof.csv HO_PARQUET=$I/a1_holdout.parquet TEST_CSV=$I/a1_test.csv \
        SPEED_OOF=$R/release_assets/speed_folds.npz SPEED_TEST=$R/release_assets/test_speed.npz \
-       $R/env/bin/python -u -I src/frame_align.py $R/data $R/work/thumbs_u8 $P $T $ck 12)
+       $R/env/bin/python -u -I src/frame_align.py $R/data $R/work/thumbs_u8 $P $T $ck $((3 * NS)))
     touch $P/.lock_$s/done
   fi
   # merge once all parts exist
