@@ -131,7 +131,9 @@ Day-1 checks (`analysis/day1_checks.py`, output `/scratch/ss20288/f1/work/scan/d
   against the other, i.e. 0.004 s_path, 0.002 clip score, if the error were alone; added to the typical 0.011 path
   error it is far smaller. The stacker's path head therefore learns a ~20 ms forward bias. Test durations agree:
   (audio length − 1)·0.02 = n_frames/50 on all 10,440 test clips; on train n_frames/50 exceeds duration_s by 0.02 s
-  on 14.7 % of clips. Fix: use duration_s in `end_stack.py` (and path_audio holdout); expected gain ≤ +0.0005 LB.
+  on 14.7 % of clips. **Fixed** (truth at q·duration_s in `end_stack.py` and path_audio holdout; path-head targets via
+  `PATH_TARGET_DT`, default 0). A/B on v5m inputs (job 52734): folds 0.9389 → 0.9390, holdout 0.9386 → 0.9386: score-
+  neutral, not submitted (holdout_log). The old-target run reproduces `sub_v5m.csv` byte for byte.
 - **frame_align top-K counts clips, not laps: modest.** Across tracks, a position is covered by a median of 42 laps
   and 1.18 database clips per covering lap; 18 % of covering laps have ≥ 2 overlapping clips (0 % Hungarian, 34–37 %
   Azerbaijan / Las Vegas). aff1 (top-1) is unaffected; the top-K averaged surfaces can give one lap 2 of K votes.

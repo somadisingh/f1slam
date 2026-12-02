@@ -37,6 +37,7 @@ TEST_ROWS, OUT = (sys.argv[6], sys.argv[7]) if len(sys.argv) > 7 else (None, Non
 AS = [float(a) for a in os.environ.get("A", "0.5:0.75:1.0").split(":")]
 AUD = os.environ.get("AUD", "0") == "1"
 BEST_A = float(os.environ.get("BEST_A", "0.75"))
+PATH_TARGET_DT = float(os.environ.get("PATH_TARGET_DT", "0"))  # path-head training targets at q * (duration_s + dt)
 FIT = os.environ.get("FIT", "1") == "1"  # audio-line residual features
 PATH = os.environ.get("PATH_STACK", "0") == "1"  # also correct the six path points (along-track signed errors)
 ALIGN = os.environ.get("ALIGN")  # src/frame_align.py output dir: alignment deltas become features
@@ -223,7 +224,7 @@ def true_paths(ids):
     g = tel[tel.clip_id.isin(ids)]
     tp = {}
     for cid, x in g.groupby("clip_id"):
-        T = x.t_s.iloc[-1] + 0.02
+        T = x.t_s.iloc[-1]  # = duration_s (telemetry runs 0..duration_s); the metric places the six points at q * duration_s
         tp[cid] = (np.c_[np.interp(QS * T, x.t_s, x.x_m), np.interp(QS * T, x.t_s, x.y_m)], x[["x_m", "y_m"]].to_numpy())
     return tp
 
@@ -278,7 +279,7 @@ def true_fa(rows):
     g = tel[tel.clip_id.isin(rows.index)]
     out = {}
     for cid, x in g.groupby("clip_id"):
-        T = x.t_s.iloc[-1] + 0.02
+        T = x.t_s.iloc[-1] + PATH_TARGET_DT  # last t_s = duration_s; PATH_TARGET_DT=0.02 reproduces v5m's old 20 ms-late targets
         u = np.unwrap(x.track_fraction.to_numpy() * 2 * np.pi) / (2 * np.pi)
         out[cid] = np.interp(QS * T, x.t_s, u)
     return out
