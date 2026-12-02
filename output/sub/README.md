@@ -4,7 +4,8 @@ Every file is a full Kaggle submission (10,440 rows: clip_id, track, fraction_st
 
 | File | What | LB / expected |
 |---|---|---|
-| **`sub_v4m_anchor.csv`** (md5 47725776…) | v4l + partial train-footage anchors on 514 seen rows (start/end blended with frame-matched train positions, §21) + seam fix | expected ≈ 0.924 (+0.0003 over v4l), **submit this one** |
+| **`sub_v4m_anchor.csv`** (md5 47725776…) | v4l + partial train-footage anchors on 514 seen rows (start/end blended with frame-matched train positions, §21) + seam fix | **LB 0.91649** (best; expected ≈ 0.924) |
+| `sub_v4m_seen_v4a_unseen.csv` (cf6ab1f0…) | diagnostic: v4m seen rows + v4a unseen rows; LB difference to v4m = what the unseen chain v4a → v4m really adds | ≈ 0.913 if the unseen sim gains transfer |
 | `sub_v4l_rate_lagc_seam.csv` (4084128f…) | seen path points via learned distance → fraction rate (§18) + per-circuit yaw lags on unseen (§19) + lap-seam fix (§20), on top of v4k | expected ≈ 0.924 |
 | `sub_v4k_ftlag_stack.csv` (b160e1ae…) | v4h seen + unseen rows with the yaw lag fixed upstream, fine-tuned test audio, unseen stacker on top (§16) | expected ≈ 0.923–0.924 |
 | `sub_v4k0_ftlag.csv` (02d77294…) | v4k without the unseen stacker | expected ≈ 0.922 |

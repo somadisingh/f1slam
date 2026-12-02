@@ -7,7 +7,7 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | Sub | What | LB |
 |---|---|---|
 | v3 (yours) | A1 REFINE=2 + audio geometry + pseudo-refine | 0.87686 |
-| **v4a** | v3 with the 3,332 unseen-circuit rows replaced by whole-drive matching | **0.90625** (best) |
+| v4a | v3 with the 3,332 unseen-circuit rows replaced by whole-drive matching | 0.90625 |
 | v4b | v4a + seen span blended with audio distance (w = 0.6) | 0.90392 (worse, reverted) |
 | v4c (built, not submitted) | v4a + per-clip refinement in drives (`REFINE=1 R_SD=15`); `output/sub/sub_v4c_drive_refine.csv`, md5 74f0efb8… | gate: folds +0.0006, holdout +0.0009 (below the +0.005 gate) |
 | v4d (built, not submitted) | v4c + audio-shaped path points on seen rows (`analysis/path_audio.py`, W=0.7); `output/sub/sub_v4d_pathaudio.csv`, md5 b2535566… | holdout seen +0.0051 (CI90 +0.0038…+0.0062) → est-LB ≈ +0.0044 over v4c |
@@ -20,7 +20,8 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4k (built; superseded by v4l) | v4h seen rows + unseen rows rebuilt with the yaw lag fixed upstream (`YAW_LAG=0.15`) on `f1slam-b7`'s fine-tuned test audio (`TEST_SCALE=1.0`), then the unseen stacker retrained on lag-fixed sim rows (ends + path, a = 0.5) (§16); `output/sub/sub_v4k_ftlag_stack.csv`, md5 b160e1ae… | seen part = v4h. Unseen sim (noisy, leave-one-circuit-out): 0.9041 / 0.9055 vs v4j's 0.9044 / 0.9061, same within noise. On top of that come the fine-tuned audio (leave-group-out 15.6 → 11.4 m) and no 0.978 over-shrink on the 55–60 m/s band; neither is sim-checkable → expected LB ≈ 0.923–0.924 |
 | v4k0 (built, fallback) | v4k without the stacker (lag fix + fine-tuned audio only); `output/sub/sub_v4k0_ftlag.csv`, md5 02d77294… | unseen sim 0.8981 / 0.8992 (lag fix alone +0.0123 over the unfixed refine) → expected ≈ 0.922 |
 | v4l (built; superseded by v4m) | seen: path_audio with `RATE=1` (audio distance → track fraction through a learned per-location rate, §18) + the v4h stacker. Unseen: per-circuit yaw lags (dutch 0.15 / miami 0.21 / são paulo 0.30 s, `f1slam-b7`'s apex statistic, §19) + fine-tuned audio + unseen stacker a = 0.5. Plus the lap-seam fix (§20); `output/sub/sub_v4l_rate_lagc_seam.csv`, md5 4084128f… | seen: folds 0.9386 vs v4h 0.9382, holdout 0.9360 vs 0.9352. Unseen sim 0.9052 / 0.9056 vs v4k 0.9041 / 0.9055. Seam fix: crossing rows 0.73 → 0.95 (OOF), 0.82 → 0.97 (holdout). Each piece is small and positive → expected LB ≈ 0.924 |
-| **v4m (built, ready to submit)** | v4l + `f1slam-b7`'s partial train-footage anchors on 514 seen test rows (start/end blended with the anchor-implied start/end, `REL=0.02 SB=3`, path points moved along the map with the new ends, §21); `output/sub/sub_v4m_anchor.csv`, md5 47725776… | gate on our own end-stacked OOF rows (the v4l seen base): partial-footage clips 0.9322 → 0.9373, track-weighted +0.0046, lap-bootstrap 95 % CI [+0.0033, +0.0060], 17/19 tracks up. Covers 514 of 7,108 seen rows → about +0.0003 LB → expected ≈ 0.924 |
+| **v4m (submitted)** | v4l + `f1slam-b7`'s partial train-footage anchors on 514 seen test rows (start/end blended with the anchor-implied start/end, `REL=0.02 SB=3`, path points moved along the map with the new ends, §21); `output/sub/sub_v4m_anchor.csv`, md5 47725776… | **0.91649** (best; +0.0102 over v4a, but 0.0075 under the ≈ 0.924 expected, §24) |
+| v4m_seen_v4a_unseen (built, diagnostic) | v4m seen rows + v4a's 3,332 unseen rows (as scored in v4a, incl. its 6 lap-seam crossings); isolates the unseen chain v4a → v4m; `output/sub/sub_v4m_seen_v4a_unseen.csv`, md5 cf6ab1f0… | expected = 0.91649 − unseen gain (sim says ≈ +0.0035 → ≈ 0.913) |
 
 Goal: 0.92 public.
 
@@ -329,9 +330,16 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - Shape alone (`rate_shape`, s_path): xy-target linear shape beats the control's linear shape (true ends 0.9312 vs 0.9292; predicted ends 0.9277 vs 0.9280), but not `speed_mps` audio + RATE (0.9357 / 0.9318). With g(f) learned from xy displacement instead of `speed_mps` (`XYG=1`), the rate and linear shapes are identical to 4 decimals: g is flat, because xy displacement already equals map distance. So RATE is the same correction (`speed_mps` → true motion, location by location), learned exactly from telemetry rather than implicitly by the audio net. The xy-speed oracle reaches 0.983 with true ends, so the remaining gap is audio error, not the target.
 - Verdict: no-go. v4m stays.
 
+## 24. v4m public LB 0.91649: 0.0075 under expectation (2026-12-01)
+
+- v4m (`output/sub/sub_v4m_anchor.csv`, md5 47725776…) scored **0.91649** public, the new best: +0.0102 over v4a (0.90625). The gates predicted ≈ 0.924 (+0.018: about +0.0145 from seen steps v4e path_audio, v4g/v4h end stacker, RATE, seam, anchors; +0.0035 from unseen steps). v4c…v4l were never submitted, so there is no public score per step.
+- Precedent: v4b passed both gates (+0.0023 folds, +0.0030 holdout) but lost 0.0023 on LB, because test-only laps' audio reads long (§14: audio/span median 1.0225, slow tracks +5–7 %), while holdout laps' audio is like train. Every audio-dependent seen gate (path_audio shape and end refit, the stacker's audio features, frame_align's audio-distance search, RATE) was measured on holdout-like audio.
+- Running: shifted-audio holdout stress test (perturbation calibrated so v4b's LB loss is reproduced) + test-side checks with audio-free references (anchors on train-touching laps, exact-footage test-test pairs on test-only laps). Work in `work/lb_attr/`.
+- Built `sub_v4m_seen_v4a_unseen.csv` (md5 cf6ab1f0…): its LB minus 0.91649 is the unseen chain's real contribution.
+
 ## Running now (claims, so we don't duplicate)
 
-- Mine: nothing running.
+- Mine: LB-shortfall attribution (§24): stress test + test-side checks, Slurm jobs `f1b_la_*`, `work/lb_attr/`.
 - `f1slam-b7` (other session): DISK + LightGlue placement of seen clip ends against other laps' frames (jobs `f1x_lg*`, on burst and Torch; its own `work/` files). An earlier SIFT probe gave end error 2.8 m vs 3.7 m prior below 40 m/s, and no gain above. Its xy-target audio check is done (§23, no gain). Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
