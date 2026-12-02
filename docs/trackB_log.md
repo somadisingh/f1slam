@@ -514,15 +514,31 @@ path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the
   learned matcher (SuperPoint/LightGlue needs a GPU and an install; not in the burst env), or using matched geometry
   to estimate the along-track offset directly (frame_align already does fine alignment downstream).
 
+## 29. v5m-base experiments on Torch: reproduction, add-ons, QPTS, fix review, unseen stress stacker (2026-12-02)
+
+Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`; code copy `repo_b` = track-b 45da834.
+
+- **v5m reproduced on Torch** (`work/v5m_torch`, README there). Fused-A1 frame_align SEG 2/1/4 (QSTEP=2) + a SEG=2 `QPTS=1` array. path_audio rows, the stacker output (`sub_v4h2_3align.csv` ffb672ee…) and `sub_v5l.csv` (15f62e73…) are byte-identical to v5m's. **The stacker needs `PATH_TARGET_DT=0.02`**: v5m predates the path-timing fix, and the new default 0 moves path points by a median 0.72 m. The anchor stage is not byte-identical: 514 anchored rows here vs 519, 62 rows differ, probably NCC ≥ 0.995 matches at the threshold on other hardware. Passing v5m's own `output/a1_mlpe/v5m_anchor_rows_v5l.csv` (`ANCHOR_ROWS=`) gives 02abf6e6… exactly. Reuse: `stack.sh` (end_stack on the v5m base, env passes through) and `post.sh <stacker csv> <dir>` (assemble → seam → anchors → merge → seam).
+- **Add-ons on the v5m base** (`work/addons`, scored by `analysis/addon_eval.py`, paired lap-bootstrap 95 % CI, est-LB = Δ × 20/23):
+
+  | arm | folds Δ | holdout Δ | holdout est-LB |
+  |---|---|---|---|
+  | SPAN_MODE=2 | +0.00029 [+0.00024, +0.00034] | +0.00036 [+0.00025, +0.00047] | +0.00031 |
+  | SIFT end features | +0.00031 [+0.00020, +0.00043] | +0.00039 [+0.00010, +0.00066] | +0.00034 |
+  | telemetry path shape w = 1 | +0.00055 [+0.00045, +0.00065] | +0.00042 [+0.00015, +0.00070] | +0.00036 |
+  | shape w = 1.5 | +0.00035 | +0.00015 (CI spans 0) | +0.00013 |
+  | PATH_TARGET_DT=0 | +0.00003 | −0.00005 | −0.00004 (excluded) |
+  | span2 + SIFT + shape | **+0.00114 [+0.00099, +0.00129]** (5/5 folds, 20/20 tracks) | **+0.00112 [+0.00072, +0.00149]** (17/20 tracks) | **+0.00097** |
+
+  SIFT is positive here (+0.0004 holdout) though f1slam-b7 saw +0.0001 with old-A1 alignment features; the fused-A1 alignment base differs. Shape plugs in as post-processing of the stacker's final six points (`analysis/path_shape_tel.py` APPLY mode; donors are other-fold, non-holdout train laps; test uses all train telemetry). The combination misses the +0.001 gate by 0.00003. Built anyway as the one LB candidate: **`output/sub/sub_v5n_span2_sift_shape.csv`** (md5 7dd9321f93d8a95b9a040c4c9dcf9461), anchors pinned to v5m's rows; 5,951 rows differ from v5m, all seen non-exact; path points move median 1.10 m (p90 2.31, max 7.13). An adversarial review recomputed every gate number from the per-clip files with its own bootstrap, found no leakage, and rated multiple testing as mild (about 9 arms). Expected LB ≈ 0.9205 (0.9203–0.9210); span and SIFT read audio/alignment and may realise 25–58 %, shape uses no audio and should transfer best. Read: ≥ 0.9204 → add-ons transfer, run the shape-only ablation next (`hpc/f1b_addon_post.sbatch shape_xa base/stack_shape_w1.0.csv <v5m anchor rows>`, holdout est-LB +0.00036 alone); ≤ 0.9199 → close stacker-level add-ons.
+- **QPTS path-point alignment features in the v5m stacker: closed.** Folds 0.9389 → 0.9390 (+0.00008 [−0.00006, +0.00022]), holdout 0.9386 → 0.9385 (−0.00009 [−0.00042, +0.00024]). Same null as v4i on the old A1. No file built (`work/qpts`).
+- **Fix candidates abn / aff / w (v4m-based): all closed, none ported** (review only). Controls reproduce v4m byte for byte; each changes ~6,400 seen only==1 rows by a median ~1 m. abn keeps the AdaBN shape damage (§24); aff's scale part is a no-op for the scale-free pipeline and §14 preferred a global scale over the clip-level inverse affine; w has a measured cost of about −0.0026 est-LB.
+- **Unseen stress-simulation stacker (Codex): closed.** Mixed clean/biased/shrunk sims (`analysis/unseen_stress.py`, `hpc/unseen_stress_{sim,an}.sbatch`) beat the production stacker by +0.0006 track-mean under stress (both seeds, both triples, clean loss nil) against a +0.005 bar; ≈ +0.00006 LB. The stacker cannot read audio bias or shrink from its features.
+- **Shift proxy: not built** (Torch SSH dropped mid-run; the stacker re-run job f1b_proxy finished, outputs in `work/proxy/stack/`). Rerunning.
+
 ## Running now (claims, so we don't duplicate)
 
-- Mine (`Running experiments` session, claimed 2026-12-02 01:00; Torch jobs `f1b_*`, dirs `work/v5m_torch`, `work/addons`, `work/lb_fix`, `work/unseen_stress`, `work/qpts`, code copy `repo_b`):
-  - Reproduce v5m on Torch: fused-A1 frame_align SEG 2/1/4 from `output/a1_mlpe`, v5m chain, md5 must equal 02abf6e6….
-  - On that base: SPAN_MODE=2, telemetry path shape (w = 1), SIFT end features, PATH_TARGET_DT=0, one at a time and combined → folds/holdout gates → one LB candidate against v5m.
-  - frame_align `QPTS=1` path-point features in the v5m stacker → gates → LB A/B (v4i had no fold gain; visual steps transfer better on LB, §24). Proper visual path-point localisation stays with Track A.
-  - Fix candidates (abn, aff, w; built on v4m): review, port survivors to v5m.
-  - Codex unseen stress-simulation stacker (docs/codex_review.md): pass ≥ +0.005 unseen sim under stress.
-  - Done: LB-shortfall attribution (§24).
+- Mine (`Running experiments` session): v5m-base experiments done (§29). Still running: shift proxy (`work/proxy`). Candidate for upload: `output/sub/sub_v5n_span2_sift_shape.csv`.
 - `f1slam-b7`, claimed 2026-12-02 01:00 (accepted split): PLAN §12 items that touch `src/drive_match.py`, in order: §12.3 wrap/sign audit, L3 robust likelihood, L1 essential-matrix VO yaw (Torch CPU, jobs `f1x_vo*`, dir `work/vo`), then L2 and L4 if L1 passes. Code changes are opt-in env flags only, so v5m's unseen rows still reproduce.
   - SIFT end features: stacker A/B already done ("SIFT end features in the stacker: no gain" above): +0.0002 folds, +0.0001 holdout with the Torch align_seg{2,1,4}full features. Worth repeating only on the fused-A1 align base if that one differs.
 - `f1slam-b7` (other session): SIFT end features in production (CPU). Gate passed against the stacked holdout prior (`work/lb_attr/testside/ho_stack_v4r.csv`, 117 ends), median |err| stacked → 0.5 blend: ≤ 40 m/s 2.84 → 2.05 m; 40–65 m/s 4.21 → 4.56 (worse); 65+ m/s 5.45 → 4.54; overall 3.89 → 3.79. LightGlue gives nothing below 40 m/s. Search is centred ±30 m on the stacker's pre-stack rows: `oof_rows_v4r.csv` (OOF), `ho_rows_v4r1.csv` (holdout), `preds/sub/sub_v4r_pa.csv` (test, md5 07efc580…). Reference exclusions: OOF queries skip the same (track, group_id) and all holdout laps; holdout queries skip holdout laps; test queries use every train clip. Output per clip end: (sift_frac, n_inl, ok). Next: added as stacker features → gate on folds and holdout → LB A/B against v4m.
