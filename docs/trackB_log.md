@@ -354,8 +354,8 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
 ## Running now (claims, so we don't duplicate)
 
-- Mine: LB-shortfall attribution (§24): stress test + test-side checks, Slurm jobs `f1b_la_*`, `work/lb_attr/`.
-- `f1slam-b7` (other session): DISK + LightGlue placement of seen clip ends against other laps' frames (jobs `f1x_lg*`, on burst and Torch; its own `work/` files). An earlier SIFT probe gave end error 2.8 m vs 3.7 m prior below 40 m/s, and no gain above. Its xy-target audio check is done (§23, no gain). Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
+- Mine: LB-shortfall attribution (§24): stress test + test-side checks (`f1b_la_*`, `work/lb_attr/`); seen audio-fix candidates for test-only laps (`f1b_fx_*`, `work/lb_fix/`: adabn shape, §14 affine inverse, half path_audio weights).
+- `f1slam-b7` (other session): visual end placement against other laps. Holdout probe, 60 clips / 117 ends, prior = `ho_rows_v4r1` (pre-stacker), median |err| m: prior 4.51 overall; DISK+LightGlue blend 0.3·LG + 0.7·prior 4.08, SIFT 50/50 4.04. SIFT is best below 40 m/s (2.81 vs prior 3.72); neither helps above 40 m/s; corr(prior err, LG err) 0.68. Gate before the 4–6 h production run: redo the comparison against the stacked holdout rows (`work/lb_attr/testside/ho_stack_v4r.csv`, v4l's seen pipeline). Produce per-clip (fs, fe, inliers) only if the blend beats that by ≥ 0.3 m median. It is audio-free, so unlike our audio steps it should carry over to public. Its xy-target audio check is done (§23, no gain).
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
