@@ -420,7 +420,10 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   - v5m 4.46 m → sess 4.40 m, B − A −0.063 m, CI95 [−0.083, −0.045] with a bootstrap over 2,284 chains.
   - 21 % of pairs are better and 16 % worse. On the 1,256 pairs that changed: 4.01 → 3.84 m.
   - It is consistent in direction but small. This check can't see lap-common-mode shifts, and that is what session adaptation mainly changes.
-- **Status.** Built, not submitted. The candidate is an LB A/B against v5m (0.92012). No fold or holdout gate applies, since both are unchanged by design. Expected effect: small, around +0.0005 to +0.001, with LB clip noise of 0.0003–0.0005.
+- **Public LB (2026-12-02): 0.91985**, which is −0.0003 against v5m (0.92012). That is within clip noise (0.0003–0.0005), so it reads as no gain. It was expected at +0.0005 to +0.001.
+  - Pair consistency improved but the LB did not. So the pairs check is blind to what moved: session pseudo-labels shift whole laps together, and this test can't see that.
+  - Self-training on v5m's own rows can't correct v5m's lap-level errors; it mostly re-applies them.
+  - Not adopted. v5m stays the selection, and session adaptation of A1 is closed. The file is in `output/sub/sub_v5m_sess.csv`.
 
 ## Running now (claims, so we don't duplicate)
 
@@ -432,7 +435,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   - `v5m_sub_v4h2_3align.csv`, `v5m_sub_v5l.csv`, `v5m_anchor_rows_v5l.csv`, `v5m_sub_v5m.csv`: the rest of the v5m chain (v5m = LB 0.92012, md5 02abf6e6…). LB A/Bs pair against v5m from now on.
   - Same files on burst: `/scratch/ss20288/f1/work/handoff_mlpe/`.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
-- **Track A (Somaditya), claimed 2026-12-02: test-session adaptation of A1 on seen circuits.** Built: §25, candidate `rebuild/sess_v5m/sub_v5m.csv` (md5 2b66648f…), waiting on an LB A/B decision.
+- **Track A (Somaditya), claimed 2026-12-02: test-session adaptation of A1 on seen circuits.** Done: §25, LB 0.91985 (−0.0003 vs v5m), not adopted; closed.
   - Method: confidently placed seen test frames get pseudo lap positions from v5m rows. Sources are the 638 exact rows, the 519 anchored rows, and high-aff1 rows. Those frames are added to the train kNN database for test queries only. The query's own clip and its exact-footage chain are excluded. Test clips are then re-decoded with the A1 HMM and chains, and the result is rebuilt with `hpc/v5m_burst.sbatch` under a new TAG.
   - OOF and holdout A1 stay unchanged. The gate is the test-side pair and anchor check from §24, then an LB A/B against v5m.
   - Not touching: audio (speed model, audio_adapt, AdaBN, affine), the SIFT/LightGlue end features, the unseen circuits (`drive_refine.py`, `pseudo_refine.py`), or the stacker.
