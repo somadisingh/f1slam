@@ -327,3 +327,83 @@ copied in sub v1). S3 stopped as redundant with A1 (see 11.1). S1 not run. Burst
 - **Stopped (user decision 2026-11-30):** A1 (MegaLoc + DINOv2, 5 fps, HMM) already scores OOF 0.9226 on seen
   tracks, above what S3 can reach (decoder ceiling 0.935 with perfect retrieval). GPU time goes to unseen circuits,
   span (audio) and test↔test linking instead. Code kept for reference; no OOF run.
+
+## 12. Ideas from Lecture 11 (SfM) slides and codelab, mapped to measured gaps (2026-12-02, Track B owner)
+
+Sources: `CV_2026_L11.pptx` (slides 83–92 "Project 5 ideas", slides 40–74 tracking / epipolar / VO / SLAM) and
+`CS_GY_6643_Lecture11_SfM_Codelab.ipynb` (Part 3: SIFT + `findEssentialMat` RANSAC + `recoverPose`, chained poses,
+step length from the speedometer, keyframes, no BA, no loop closure). **Status: plan only, nothing implemented or run.**
+
+**Measured gaps these ideas must point at** (all from `docs/trackB_log.md`, none new):
+
+| Gap | Number | Where |
+|---|---|---|
+| Unseen circuits vs seen, sim | 0.905 vs 0.939; unseen = 3/23 of the score, so unseen at seen level ≈ +0.0044 LB (hard cap) | §19, §0 |
+| Seen shape bottleneck | perfect interior shape with our ends: +0.028 s_path ≈ +0.012 LB; perfect ends: +0 | §17 |
+| Yaw model quality | per-circuit lag 0.07–0.30 s (≈ 4–18 m at 60 m/s), needed `YAW_LAGS`; per-clip stacker prediction corr ≈ 0 | §15, §19 |
+| Flow yaw on seen ends | −0.0166 holdout at σ 0.18, ≈ 0 at σ 1.2 (weaker than A1) | §10 |
+| Speed | audio 0.95 m/s vs flow 5.6 m/s; oracle speed worth ≤ +0.002 LB seen | §9, §18 |
+| Test-only laps are OOD | seen gates realise ≈ 50 %; discount any seen-row gain by half | §24 |
+
+### 12.1 Slide ideas already built or closed (do not redo)
+
+| Lecture idea | Our equivalent | Status |
+|---|---|---|
+| Slides 83–91: read a circuit as an ordered curve, turn angles, speed, template-match 22 circuits × start points × speeds, RMS over turn angles | `src/drive_match.py`: yaw rate vs map curvature × audio speed, FFT circular correlation over all offsets, scale a ∈ [0.97, 1.03], whole drives stitched first (trackB_log §1) | **Done**, LB +0.0294 (v4a). Our version adds test↔test stitching and audio speed |
+| Slide 86: speed from camera pose | Audio CNN (1.1–1.5 % distance error); flow speed tested | **Closed**: flow speed worse (§18); better speed ≤ +0.002 (§9) |
+| Slide 84: yaw from optic flow, mind the sign | Farneback grid + HistGB yaw model, sign learned | **Done**; lag found and fixed (§15–19) |
+| Slides 73–74: loop closure | Circular FFT correlation already makes offsets cyclic; stitch is least squares on offsets | Open check only, 12.4 |
+| Slides 33–38 Depth Anything, 43–47 CoTracker, 62 Monodepth2, 75–77 DROID-SLAM, 69–71 bundle adjustment | – | **Not planned**, reasons in 12.5 |
+
+### 12.2 Plan items
+
+Order is cheapest first; each later item is gated by the one before it. Owner: Track B (unseen circuits + yaw,
+seen shape per §0). Claim in `docs/trackB_log.md` "Running now" before starting.
+
+**L1. Essential-matrix VO yaw as a replacement signal (diagnostic).**
+- *Tests:* does classical two-view geometry (codelab recipe: SIFT or ORB on the top ~45 % band only, Lowe ratio 0.75, `findEssentialMat` RANSAC thr 1 px, `recoverPose`, rotation about the vertical axis) give a cleaner yaw rate than our learned Farneback HistGB? Cockpit, halo and helmet fill the lower ~55 % (§2.6) and move rigidly with the camera, so they must be masked or E collapses to identity. Slide 47's warning applies: report inlier spatial coverage, not just inlier count; drop pairs whose inliers sit in one image region (other cars).
+- *Data:* ~200 train clips across ≥ 8 circuits incl. the 6 sim circuits, pairs every 5th frame (10 fps, baseline 1.6 m at 80 m/s), 960×540.
+- *Cost:* CPU only, ~2–4 CPU-h [inferred, SIFT on 540p; B1 was never measured], no GPU. Use Torch CPU nodes.
+- *Expected effect:* none on LB by itself. It only decides L2–L4.
+- *Pass:* on held-out circuits, robust residual sd of yaw rate vs telemetry heading rate ≥ 30 % lower than the current model's on the same clips **and** per-circuit best lag spread ≤ 0.05 s across the 6 sim circuits (today 0.07–0.30 s). *Kill:* residual no better than HGB, or > 25 % of pairs fail RANSAC on cockpit/blur. Fallback if classical fails but the idea looks right: DPVO (the old B1; pretrained, would need declaring with a link and training data per §1), ≥ 25 GPU-h [plan §9], only on a go from the user.
+
+**L2. Swap VO yaw into the unseen drive fit and rebuild the unseen stacker.**
+- *Tests:* L1's yaw in `drive_match.py` (fit + per-clip refine) in place of the HGB yaw; `YAW_LAGS` set to 0 if L1 shows no lag, else re-measure with the apex statistic (§19).
+- *Cost:* flow-feature extraction replaced by VO over the 3,332 unseen clips + sim triples' clips (~10× L1, CPU, ~1 day on a few Torch nodes [inferred]); drive fit is minutes.
+- *Expected effect:* unseen sim 0.9052 / 0.9056 → ≥ 0.912 would be +0.007 sim × 3/23 ≈ +0.0009 LB; the cap is +0.0044. Honest: small.
+- *Pass:* leave-one-circuit-out sim, both noise seeds, ≥ +0.005 over v4m's 0.9052 / 0.9056 with no circuit worse by > 0.005, and drive circuit choice stays 62/62. *Kill:* anything less. Also counts as a win if equal score with no per-circuit lag (removes the §19 clamped lag for São Paulo, raw 0.334 → 0.30).
+
+**L3. Robust likelihood in the drive fit (cheap, independent of L1).**
+- *Tests:* slide 91 scores each window by RMS over 20 half-second turn angles. Our fit uses a Gaussian σ 0.18 per sample. Try (a) Student-t ν = 4 and (b) per-half-second binned turn angles with a per-clip σ. Check trackB_log §5 first, which may already cover σ variants.
+- *Cost:* minutes on CPU, reuses `preds` yaw rows.
+- *Expected effect:* [inferred] +0.001…+0.003 on unseen sim, i.e. ≤ +0.0004 LB.
+- *Pass:* ≥ +0.002 sim LOCO on both seeds. *Kill:* otherwise. Low value; do only while L1 runs.
+
+**L4. Interior shape on seen clips from turn-event timing (only if L1 passes).**
+- *Tests:* the §17 bottleneck is shape inside the clip. Within each seen clip, warp fraction(t) (monotone, ≤ ±1.5 % rate change) so VO yaw matches map heading rate at the audio-integrated positions; only for clips with ≥ 2 apexes. Differs from the closed §10 (which refined start/span with weak flow yaw) and from §17 frame alignment (appearance).
+- *Doubt, stated up front:* shape error is ≈ 4 m per point; at 60 m/s a 0.05 s timing error is 3 m, so it needs sub-0.05 s turn timing from VO. That is why L1's lag-spread criterion gates this.
+- *Cost:* CPU; VO already extracted for seen holdout + test clips (~9,300 clips, ~1–2 days CPU) [inferred].
+- *Expected effect:* holdout s_path with predicted ends 0.9320 → 0.935 would be +0.003 × 0.5 × 20/23 ≈ +0.0013 est-LB, ≈ +0.0007 after the ×0.5 test-only discount (§24).
+- *Pass:* holdout +0.003 s_path **and** folds +0.003, CI95 above 0, on both. Must be built on v5m, not v4m (§24). *Kill:* < +0.002 or negative on > 5 of 19 tracks.
+
+### 12.3 Not new but sharpened by the slides
+
+- **Audit wrap and sign conventions** (slide 85: wrap differences into (−π, π], keep the map's sign; slide 84: world flow runs opposite to car motion). Read `src/drive_match.py` curvature/heading differencing for wrap at ±π and for mirrored-sign aliasing between left/right bend patterns. Zero compute; a bug here would look exactly like the per-circuit lags we already fitted around. Pass: the code wraps, and a sign-flipped yaw fit scores clearly worse than the right sign on the sim triples (confirms the fit is not sign-blind).
+- **Inlier coverage as a quality gate** (slide 47) feeds L1/L2 only.
+
+### 12.4 Open check, not an item
+
+Do drives that wrap more than one lap get a closure constraint (heading integral ±360°, distance × a = lap length) in `drive_match.py`? The circular FFT probably covers it; confirm with the teammate before building anything (slides 72–74).
+
+### 12.5 Not planned, with reasons
+
+- **Depth Anything V2, Monodepth2, CoTracker, DROID-SLAM, bundle adjustment.** Speed is already from audio (0.95 m/s); depth/tracking would buy speed or scale we do not need (§9: oracle speed ≤ +0.002 LB). Metric scale from monocular depth is the same unknown the codelab solves with the speedometer. DROID-SLAM / DPVO is the L1 fallback only. Any of these needs a declared link and training-data note (§1), plus a license check, before use.
+- **Keyframes** (slide 68): our drives already use 5-frame pairs; no gain expected.
+
+### 12.6 Questions for the user
+
+1. Run L1 now on Torch CPU (about half a day, no GPU)? It decides everything else here.
+2. Time: Kaggle closes 9 Dec. L1 ≈ 0.5 day, L2 ≈ 1–2 days, L4 ≈ 2 days. Expected total ≤ +0.002 LB. Worth it versus the LB-shortfall work in §24 and the SIFT end features in production?
+3. If L1 fails on classical features, is DPVO (declared pretrained, ≥ 25 GPU-h) acceptable?
+
+**Nothing is implemented or run for this section.**
