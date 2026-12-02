@@ -117,13 +117,25 @@ stacker still helps a little on low-aff1 test clips; gating it by aff1 is not wo
 
 ## 7. Code and process risks
 
-- **Validation leak (Codex, verified):** `speed_profiles` (`src/a1_hmm.py:42`) builds the per-position median speed
-  from all train telemetry, held-out laps included; `chain_a1.py:145` uses it for OOF, holdout and test. The end
-  stacker's profile (`analysis/end_stack.py:59`) excludes holdout but not each OOF lap's own fold. Test rows are not
-  affected; gate optimism is, by an unmeasured (probably small) amount.
-- **Path timing (Codex, unverified):** the gate places true path points at q·duration_s (`src/gate.py:35`), the
-  stacker at q·(last t_s + 0.02) (`analysis/end_stack.py:281`). Check that the two agree.
-- **frame_align "top K laps" counts clips** (Codex): overlapping clips of one recording vote separately.
+Day-1 checks (`analysis/day1_checks.py`, output `/scratch/ss20288/f1/work/scan/day1_checks_run1.txt`, 2026-12-02):
+
+- **Validation leak: real but negligible.** `speed_profiles` (`src/a1_hmm.py:42`) uses all train telemetry, held-out
+  laps included (`chain_a1.py:145`); the end stacker's profile (`analysis/end_stack.py:59`) excludes holdout but not
+  each OOF lap's own fold. Leaving a fold's laps out moves the 5 m-bin median speed by 0.14 % (median; p90 0.9 %) and
+  100 m transit times by 0.13 % (p90 0.7 %). Worst tracks: Monaco, Mexico City, Canadian, Qatar (p90 3–8 % in sparse
+  bins). The HMM transition sd is 12 % of the step (`CV=0.12`), so this cannot move gates measurably. No rebuild.
+- **Path timing: a real 20 ms mismatch, small cost.** Telemetry runs t = 0 … duration_s exactly (last t_s =
+  duration_s on all 15,240 clips), so `end_stack.py` (true path points and path targets, lines 226 and 281) and
+  `path_audio.py` holdout (line 165) place the truth at q·(duration_s + 0.02), while the gate, A1, chain and the
+  path_audio OOF check use q·duration_s. Points placed by one convention score e_path 0.00078 (median, p90 0.0013)
+  against the other, i.e. 0.004 s_path, 0.002 clip score, if the error were alone; added to the typical 0.011 path
+  error it is far smaller. The stacker's path head therefore learns a ~20 ms forward bias. Test durations agree:
+  (audio length − 1)·0.02 = n_frames/50 on all 10,440 test clips; on train n_frames/50 exceeds duration_s by 0.02 s
+  on 14.7 % of clips. Fix: use duration_s in `end_stack.py` (and path_audio holdout); expected gain ≤ +0.0005 LB.
+- **frame_align top-K counts clips, not laps: modest.** Across tracks, a position is covered by a median of 42 laps
+  and 1.18 database clips per covering lap; 18 % of covering laps have ≥ 2 overlapping clips (0 % Hungarian, 34–37 %
+  Azerbaijan / Las Vegas). aff1 (top-1) is unaffected; the top-K averaged surfaces can give one lap 2 of K votes.
+  Same structure applies to A1's kNN (Codex's "votes by independent lap" idea).
 - Stale `/scratch/pa2753` defaults: `src/frame_align.py:30-35`, `src/drive_refine.py:311,360`, analysis scripts,
   many `hpc/*.sbatch`, `src/sift_ends.py` on origin/track-b. v5m overrides them (`hpc/align_split_burst.sbatch:50`).
 - `drive_refine` is not deterministic run to run; the 638-row exact threshold is tight.
