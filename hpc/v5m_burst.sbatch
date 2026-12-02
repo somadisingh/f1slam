@@ -11,10 +11,9 @@
 # TAG alignment runs) + 638 exact-footage rows + v4m's unseen rows (lap-seam fixed) -> seam fix -> partial train-footage
 # anchors (src/anchor_seen.py test, REL=0.02 SB=3 PATH_ANCHOR=0, docs/trackB_log.md section 21) -> seam fix.
 # The anchor speed file is picked by reproducing v4m's anchored rows from v4l (test_speed vs audio_adapt_test_speed).
-# Path points and the v4l anchor check run first; then it waits for the TAG alignment array. Submitted once per account and on both A100 partitions; first copy takes the lock.
-#   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
-#     env -u SLURM_GET_USER_ENV sbatch -A $a --export=ALL,TAG=mlpe hpc/v5m_burst.sbatch
-#     env -u SLURM_GET_USER_ENV sbatch -A $a -p c24m170-a100-2 --gres=gpu:2 --cpus-per-task=16 --mem=160G --export=ALL,TAG=mlpe hpc/v5m_burst.sbatch; done
+# Path points and the v4l anchor check run first; then it waits for the TAG alignment array. First copy to start takes the lock.
+# GPU (A100) partitions: account cs_gy_6643-2026fa only (the other two have small GPU budgets; CPU-only jobs still bill GPU minutes there).
+#   env -u SLURM_GET_USER_ENV sbatch -A cs_gy_6643-2026fa --export=ALL,TAG=mlpe hpc/v5m_burst.sbatch
 set -euo pipefail
 R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}

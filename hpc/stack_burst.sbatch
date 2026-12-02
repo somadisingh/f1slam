@@ -9,11 +9,9 @@
 #SBATCH --output=/scratch/ss20288/f1/logs/stack_%j.out
 # Finish the v4e->v4j rebuild on the new A1 (TAG): wait for the 180 frame_align tasks (unfinished ones: hpc/align_split_burst.sbatch),
 # then end_stack + assemble (hpc/rebuild_v4e_v4j.sh). Uses CPU only; the A100 partitions are the only ones on
-# burst with the memory end_stack needs. Submitted once per account (and on both A100 partitions); first copy takes the
-# lock and cancels the others.
-#   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
-#     env -u SLURM_GET_USER_ENV sbatch -A $a --export=ALL,TAG=mlpe hpc/stack_burst.sbatch
-#     env -u SLURM_GET_USER_ENV sbatch -A $a -p c24m170-a100-2 --gres=gpu:2 --cpus-per-task=16 --mem=160G --export=ALL,TAG=mlpe hpc/stack_burst.sbatch; done
+# burst with the memory end_stack needs. First copy to start takes the lock and cancels the others.
+# GPU (A100) partitions: account cs_gy_6643-2026fa only (the other two have small GPU budgets; CPU-only jobs still bill GPU minutes there).
+#   env -u SLURM_GET_USER_ENV sbatch -A cs_gy_6643-2026fa --export=ALL,TAG=mlpe hpc/stack_burst.sbatch
 set -euo pipefail
 R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}

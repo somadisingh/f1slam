@@ -12,11 +12,11 @@
 # task (lock without `done`) as NS=12 parts: part s = src/frame_align.py chunk (k + 3 s) of 3 NS, i.e. sorted(Q)[k::3]
 # split NS ways; the last part to finish
 # merges them (rows sorted by clip_id = frame_align's own query order) into align_<track>_<k>.csv and marks the task done.
-# Submitted once per account and on both A100 partitions; each part is run by the first copy that takes its lock.
+# Each part is run by the first copy that takes its lock.
+# GPU (A100) partitions: account cs_gy_6643-2026fa only (the other two have small GPU budgets; CPU-only jobs still bill GPU minutes there).
 #   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
-#     env -u SLURM_GET_USER_ENV sbatch -A $a --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch
-#     env -u SLURM_GET_USER_ENV sbatch -A $a -p n2c48m24 --gres=none --cpus-per-task=16 --mem=20G --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch
-#     env -u SLURM_GET_USER_ENV sbatch -A $a -p c24m170-a100-2 --gres=gpu:2 --cpus-per-task=16 --mem=160G --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch; done
+#     env -u SLURM_GET_USER_ENV sbatch -A $a -p n2c48m24 --gres=none --cpus-per-task=16 --mem=20G --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch; done
+#   env -u SLURM_GET_USER_ENV sbatch -A cs_gy_6643-2026fa --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch
 set -euo pipefail
 R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}
