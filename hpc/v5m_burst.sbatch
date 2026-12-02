@@ -11,7 +11,7 @@
 # TAG alignment runs) + 638 exact-footage rows + v4m's unseen rows (lap-seam fixed) -> seam fix -> partial train-footage
 # anchors (src/anchor_seen.py test, REL=0.02 SB=3 PATH_ANCHOR=0, docs/trackB_log.md section 21) -> seam fix.
 # The anchor speed file is picked by reproducing v4m's anchored rows from v4l (test_speed vs audio_adapt_test_speed).
-# Waits for the TAG alignment array. Submitted once per account and on both A100 partitions; first copy takes the lock.
+# Path points and the v4l anchor check run first; then it waits for the TAG alignment array. Submitted once per account and on both A100 partitions; first copy takes the lock.
 #   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
 #     env -u SLURM_GET_USER_ENV sbatch -A $a --export=ALL,TAG=mlpe hpc/v5m_burst.sbatch
 #     env -u SLURM_GET_USER_ENV sbatch -A $a -p c24m170-a100-2 --gres=gpu:2 --cpus-per-task=16 --mem=160G --export=ALL,TAG=mlpe hpc/v5m_burst.sbatch; done
@@ -35,7 +35,6 @@ A=$R/release_assets
 REL_SUBS=$R/rebuild/teammate_subs          # sub_v4l_rate_lagc_seam.csv, sub_v4m_anchor.csv (output/sub on track-b)
 PY=$R/env/bin/python
 L=$R/rebuild/$TAG/align/.locks
-until [ "$(ls $L/*/done 2>/dev/null | wc -l)" = 180 ]; do echo "waiting for alignment ($(ls $L/*/done 2>/dev/null | wc -l)/180)"; sleep 120; done
 export ROOT=$R REPO=$R/repo DATA=$R/data PY ASSETS=$A THUMBS=$R/work/thumbs_u8 OUT=$W ALIGN_ROOT=$R/rebuild/$TAG/align \
        SPEED_FOLDS=$A/speed_folds.npz SPEED_TEST=$A/test_speed.npz \
        A1_OOF=$R/rebuild/inputs_$TAG/a1_oof.csv A1_HO=$R/rebuild/inputs_$TAG/a1_holdout.parquet \
@@ -48,14 +47,9 @@ echo "=== path_audio RATE=1 ($(date '+%T'))"
   $PY -u -I analysis/path_audio.py holdout $DATA $A1_HO $SPEED_TEST
 [ -f $W/sub_v4e_pathaudio_ends.csv ] || env -u MAXDEV -u SAVE -u ROWS_OUT RATE=1 W=0.7 FSFE=1 WF=0.5 WE=1 \
   $PY -u -I analysis/path_audio.py build $DATA $A1_TEST $SPEED_TEST $W/sub_v4e_pathaudio_ends.csv seen
-echo "=== stacker + assemble with v4m unseen rows ($(date '+%T'))"
-[ -f $W/sub_v5l_raw.csv ] || STEPS="end_stack assemble" V4J_CSV=$REL_SUBS/sub_v4m_anchor.csv V4J_OUT=$W/sub_v5l_raw.csv \
-  bash $R/repo/hpc/rebuild_v4e_v4j.sh
 # seam_fix.py / merge_anchor_rows.py use paths relative to the cwd (repo/src, data/, preds/end_stack/overlap_detect.csv)
 cd $W
 ln -sfn $R/repo repo; ln -sfn $R/data data; mkdir -p preds/end_stack; ln -sf $A/overlap_detect.csv preds/end_stack/overlap_detect.csv
-echo "=== seam fix ($(date '+%T'))"
-$PY -I repo/analysis/seam_fix.py sub_v5l_raw.csv sub_v5l.csv
 echo "=== anchors ($(date '+%T'))"
 mkdir -p anchors
 for sp in test_speed audio_adapt_test_speed; do
@@ -80,6 +74,15 @@ print(best[1])
 PYEOF
 )
 echo "anchor speed: $SP"
+cd $W
+until [ "$(ls $L/*/done 2>/dev/null | wc -l)" = 180 ]; do echo "waiting for alignment ($(ls $L/*/done 2>/dev/null | wc -l)/180)"; sleep 60; done
+cd $R/repo
+echo "=== stacker + assemble with v4m unseen rows ($(date '+%T'))"
+[ -f $W/sub_v5l_raw.csv ] || STEPS="end_stack assemble" V4J_CSV=$REL_SUBS/sub_v4m_anchor.csv V4J_OUT=$W/sub_v5l_raw.csv \
+  bash $R/repo/hpc/rebuild_v4e_v4j.sh
+cd $W
+echo "=== seam fix ($(date '+%T'))"
+$PY -I repo/analysis/seam_fix.py sub_v5l_raw.csv sub_v5l.csv
 OVERLAP=$A/overlap_detect.csv REL=0.02 SB=3 PATH_ANCHOR=0 \
   $PY -u -I repo/src/anchor_seen.py $R/data $R/work/thumbs_u8 sub_v5l.csv $A/$SP.npz anchors test
 mv anchors/seen_anchor_rows.csv anchors/rows_v5l.csv

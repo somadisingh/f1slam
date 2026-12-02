@@ -7,8 +7,8 @@
 #SBATCH --time=03:00:00
 #SBATCH --requeue
 #SBATCH --output=/scratch/ss20288/f1/logs/stack_%j.out
-# Finish the v4e->v4j rebuild on the new A1 (TAG): rerun any frame_align task whose lock has no `done` (a holder that
-# died), then end_stack + assemble (hpc/rebuild_v4e_v4j.sh). Uses CPU only; the A100 partitions are the only ones on
+# Finish the v4e->v4j rebuild on the new A1 (TAG): wait for the 180 frame_align tasks (unfinished ones: hpc/align_split_burst.sbatch),
+# then end_stack + assemble (hpc/rebuild_v4e_v4j.sh). Uses CPU only; the A100 partitions are the only ones on
 # burst with the memory end_stack needs. Submitted once per account (and on both A100 partitions); first copy takes the
 # lock and cancels the others.
 #   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
@@ -34,13 +34,7 @@ export ROOT=$R REPO=$R/repo DATA=$R/data PY=$R/env/bin/python ASSETS=$R/release_
        SPEED_FOLDS=$R/release_assets/speed_folds.npz SPEED_TEST=$R/release_assets/test_speed.npz \
        A1_OOF=$R/rebuild/inputs_$TAG/a1_oof.csv A1_HO=$R/rebuild/inputs_$TAG/a1_holdout.parquet \
        A1_TEST=$R/rebuild/inputs_$TAG/a1_test.csv
-L=$O/align/.locks
-for d in $L/seg*; do
-  [ -f $d/done ] && continue
-  n=$(basename $d); SEG=${n#seg}; SEG=${SEG%_*}; TASK=${n##*_}
-  echo "rerun align seg $SEG task $TASK"
-  SEG=$SEG TASK=$TASK STEPS=align_task bash $R/repo/hpc/rebuild_v4e_v4j.sh
-  touch $d/done
-done
+L=$O/align/.locks   # unfinished align tasks are rerun in parts by hpc/align_split_burst.sbatch
+until [ "$(ls $L/*/done 2>/dev/null | wc -l)" = 180 ]; do echo "waiting for alignment ($(ls $L/*/done 2>/dev/null | wc -l)/180)"; sleep 60; done
 STEPS="end_stack assemble" bash $R/repo/hpc/rebuild_v4e_v4j.sh
 md5sum $O/sub_v4j_rebuilt.csv
