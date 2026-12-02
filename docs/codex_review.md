@@ -45,3 +45,23 @@ Costs below are **planning estimates**, in CPU core-hours and A100-hours. Pilot 
 | 6–7 | Assemble surviving changes and run one paired v5m comparison | 4–12 CPU if cached; budget a separate full array if A1 changes | Verify frozen unseen/exact rows, score the **combined** candidate, and check losses by circuit. Historical alignment work alone took about 26 task-hours for two window sizes. [Runtime](/Users/somaditya/cv-kaggle/f1/docs/trackB_log.md:321) |
 
 **Final selections:** first, **v5m, 0.92012**. Second, the strongest independently gated v5m derivative, preferably the path-only candidate if its gain survives at predicted fractions. If none qualifies, my second choice among existing submissions is **v5m_sess, 0.91985** as a private-split hedge. Its public deficit is within the logged noise estimate. That is a selection judgment, not evidence of an improvement. [Existing scores and noise](/Users/somaditya/cv-kaggle/f1/docs/holdout_log.md:29)
+
+---
+
+## Follow-up after the independent audit (same Codex session, 2026-12-02)
+
+Codex was sent the audit points and the revised `docs/pipeline_scan.md` (prompt: §1 weighting confound, implied unseen 0.85–0.96, several causes of the gate–LB gap, no seam-hedging case) and asked what changes. Its answer:
+
+### A. What the audit changes
+
+I hadn’t issued a final ranking. I would drop the scan’s projected **+0.008 LB** from closing half the inferred seen gap. The affinity shift is real, but aff1 measures the best match near A1’s prediction. A lighting change and a localisation error can both lower it. Just 98 OOF clips drive two thirds of the estimated drop, and the implied unseen score spans 0.85–0.96. I would also drop seam hedging. Binning by true start puts the 0.95–0.98 band at 0.925, with path shape accounting for the weakness. [Revised scan §1](/Users/somaditya/cv-kaggle/f1/docs/pipeline_scan.md:42) · [§4](/Users/somaditya/cv-kaggle/f1/docs/pipeline_scan.md:93)
+
+### B. Revised seven-day ranking
+
+1. **Seen visual localisation stays first.** Test local-feature reranking of fused A1 candidates. The rationale is the 0.7355 LB weight of non-exact, non-anchored rows and the measured +0.0036 from the previous visual swap. That single result establishes opportunity, not a transfer rate. Skip the aff1-only fallback: reverting the stacker on 1,973 low-affinity rows moved public LB by −0.0003. [Scan](/Users/somaditya/cv-kaggle/f1/docs/pipeline_scan.md:21) · [Public comparisons](/Users/somaditya/cv-kaggle/f1/docs/trackB_log.md:375)
+2. **Reserve one unseen slot.** Compare the v5m unseen stacker with one trained on mixed clean, biased and speed-shrunk simulations. Replay identical perturbed speeds through drive matching, refinement and stacker features. The stacker’s noise helper currently reproduces lap/clip multipliers only. Test each held-out circuit on fresh perturbations. **Proposed budget:** 2–4 A100-hours and 24–48 CPU-core-hours. **Pass:** ≥+0.005 track-mean unseen under stress (≈+0.00065 LB), positive on both triples, clean loss ≤0.001. Risk is overstating residual bias after audio fine-tuning. [Bias simulations](/Users/somaditya/cv-kaggle/f1/docs/trackB_log.md:238) · [Stacker](/Users/somaditya/cv-kaggle/f1/analysis/unseen_stack.py:123)
+3. Use the remaining slots for the proxy below and a seen endpoint-only audio-refit ablation. Test overlap pairs showed the refit worsened end disagreement by 1.41 m. [Attribution](/Users/somaditya/cv-kaggle/f1/docs/trackB_log.md:365)
+
+### C. Proxy backtest
+
+`group_id` merges overlapping inferred laps. It cannot identify sessions. Hold out within-track **appearance clusters** of intact groups, exclude them from retrieval and fitting, and rebuild predictions. Treat this as a stress test. Freeze clustering and audio perturbations before comparing historical **paired deltas**, weighted by track and affected-row share. Require the proxy to recover v4b’s negative sign and distinguish path_audio’s +0.0016 from the stacker’s +0.0037. Report lap-bootstrap intervals and ordinary-fold results alongside it. [Fold construction](/Users/somaditya/cv-kaggle/f1/analysis/make_folds.py:24) · [LB brackets](/Users/somaditya/cv-kaggle/f1/docs/trackB_log.md:342)
