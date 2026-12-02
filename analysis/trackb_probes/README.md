@@ -16,3 +16,6 @@ span/path floors, error breakdown, and visual end placement). Most run on Torch 
 | geo_end_probe.py | SIFT end placement against other laps near the prior |
 | lg_end_probe.py, lg_extract.py, lg_solve.py | DISK+LightGlue variant (CPU crop extraction on Torch, GPU matching on burst) |
 | loc_combo.py | combined SIFT+LightGlue curves with lap consensus |
+| wrap_audit.py | PLAN §12.3: telemetry heading sign vs map curvature, map `fraction` vs arc length, bin spacing L/n vs DS, per circuit |
+| vo_yaw.py, vo_yaw.sbatch | PLAN §12 L1: essential-matrix VO yaw rate on 200 train clips vs telemetry and the HGB flow-yaw model (killed: residual 2.3× HGB) |
+| vo_dbg.py | L1 follow-up: median horizontal SIFT flow vs VO correlation with the true heading change on 3 clips |

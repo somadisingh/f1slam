@@ -44,12 +44,40 @@ UNSEEN = ["2025_dutch", "2025_miami", "2025_são_paulo"]
 TRIPLES = [("2025_hungarian", "2025_singapore", "2025_british"), ("2025_japanese", "2025_canadian", "2025_bahrain")]
 
 tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
-KM, L, maps = {}, {}, {}
+# BINFIX=1 (PLAN 12.3 audit): the resampled map has n = L // DS bins of L / n m, not DS m, so an offset bin o sits at
+# o * L / n, not o * DS (up to L - n DS = 4.75 m off on spanish, 2.6 m on dutch); and the map's `fraction` column is not
+# exactly arc length / L (up to 3.8 m on hungarian). BINFIX=1 bins and places with L / n and maps arc length to `fraction`.
+# YSIGN=-1 flips the yaw sign (sanity check: the fit must not be sign-blind). Defaults keep the old behaviour.
+_BF = os.environ.get("BINFIX", "0")  # 1 = both fixes, bins = bin spacing only, frac = fraction mapping only
+BINFIX = _BF in ("1", "frac")
+YSIGN = float(os.environ.get("YSIGN", "1"))
+# ROBUST=1 (PLAN 12 L3): Student-t emission (nu = ROB_NU, scale ROB_S) instead of Gaussian. In fit_component it is done
+# by IRLS on top of the FFT correlation (Gaussian argmax -> t weights -> weighted argmax, ROB_IT times) and the offset
+# is scored with the t log-likelihood; refine_clip uses the t log-likelihood directly. Default off.
+ROBUST = os.environ.get("ROBUST", "0") == "1"
+ROB_NU, ROB_IT = float(os.environ.get("ROB_NU", "4")), int(os.environ.get("ROB_IT", "2"))
+ROB_S = float(os.environ.get("ROB_S", os.environ.get("SIG", "0.18")))
+
+
+def tll(r):
+    return float(-0.5 * (ROB_NU + 1) * np.log1p((r / ROB_S) ** 2 / ROB_NU).sum())
+KM, L, maps, DSC, A2F = {}, {}, {}, {}, {}
 for t in TRACKS:
     xy, Lt = resample(DATA, t)
     KM[t], L[t] = curvature(xy)[0], Lt
+    DSC[t] = Lt / len(KM[t]) if _BF in ("1", "bins") else DS
     m = pd.read_csv(track_csv(DATA, t))
     maps[t] = (m.fraction.to_numpy(), m[["x_m", "y_m"]].to_numpy())
+    _s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(maps[t][1], axis=0), axis=1))]
+    A2F[t] = (_s / _s[-1], maps[t][0])
+
+
+def a2f(t, x):
+    """Lap fraction from arc-length fraction x in [0, 1) (identity unless BINFIX=1)."""
+    if not BINFIX:
+        return x
+    u, f = A2F[t]
+    return np.interp(x, u, f)
 
 
 def load_npz(p):
@@ -97,7 +125,7 @@ LAGS = {k: float(v) for k, v in (x.split("=") for x in os.environ.get("YAW_LAGS"
 def xlag(circ):
     """Extra yaw time shift (s) for a candidate circuit on top of the global YAW_LAG already in YAW."""
     return LAGS.get(circ, _YL) - _YL
-YAW = {c: (fg["t"][fg["offsets"][i]:fg["offsets"][i + 1]] - _YL, yaw_g[fg["offsets"][i]:fg["offsets"][i + 1]])
+YAW = {c: (fg["t"][fg["offsets"][i]:fg["offsets"][i + 1]] - _YL, YSIGN * yaw_g[fg["offsets"][i]:fg["offsets"][i + 1]])
        for i, c in enumerate(fg["clip_ids"])}
 
 # ---------------- audio speed -> distance d(t)
@@ -239,7 +267,7 @@ def fit_component(ids, p, cands):
         nb = len(k)
         best = (-np.inf, 0.0, 1.0)
         for a in SCALES:
-            b = np.round(a * s / DS).astype(int) % nb
+            b = np.round(a * s / DSC[c]).astype(int) % nb
             Ab = np.bincount(b, y * v, nb)
             Bb = np.bincount(b, v * v, nb)
             # sum_k (y - k[o+b] v)^2 = const - 2 sum_b A[b] k[o+b] + sum_b B[b] k[o+b]^2  (circular correlation)
@@ -247,8 +275,18 @@ def fit_component(ids, p, cands):
             corr2 = np.fft.ifft(np.conj(np.fft.fft(Bb)) * np.fft.fft(k * k)).real
             ll = -0.5 * ((y * y).sum() - 2 * corr + corr2) / SIG ** 2
             o = int(ll.argmax())
-            if ll[o] > best[0]:
-                best = (float(ll[o]), o * DS, a)
+            lo = float(ll[o])
+            if ROBUST:
+                for _ in range(ROB_IT):
+                    r = y - k[(o + b) % nb] * v
+                    w = (ROB_NU + 1) / (ROB_NU + (r / ROB_S) ** 2)
+                    Aw, Bw = np.bincount(b, w * y * v, nb), np.bincount(b, w * v * v, nb)
+                    cw = np.fft.ifft(np.conj(np.fft.fft(Aw)) * np.fft.fft(k)).real
+                    cw2 = np.fft.ifft(np.conj(np.fft.fft(Bw)) * np.fft.fft(k * k)).real
+                    o = int((2 * cw - cw2).argmax())
+                lo = tll(y - k[(o + b) % nb] * v)
+            if lo > best[0]:
+                best = (lo, o * DSC[c], a)
         out[c] = best
     return out, s_base, s0
 
@@ -273,7 +311,10 @@ def refine_clip(c, choice, start, a, tt, D):
     kk = np.r_[k, k[0]]
     pos = (start + R_DL[:, None, None] + a * R_B[None, :, None] * dt[None, None, :]) % Lc
     kp = np.interp(pos, xb, kk)
-    ll = -0.5 * ((y - kp * vt) ** 2).sum(-1) / SIG ** 2
+    if ROBUST:
+        ll = -0.5 * (ROB_NU + 1) * np.log1p(((y - kp * vt) / ROB_S) ** 2 / ROB_NU).sum(-1)
+    else:
+        ll = -0.5 * ((y - kp * vt) ** 2).sum(-1) / SIG ** 2
     ll += -0.5 * (R_DL[:, None] / R_SD) ** 2 - 0.5 * ((R_B[None, :] - 1) / R_SB) ** 2
     i, j = np.unravel_index(ll.argmax(), ll.shape)
     return float(R_DL[i]), float(R_B[j])
@@ -290,7 +331,8 @@ def place(ids, p, choice, fit, s0):
         T = n_fr[c] / 50.0
         dl, bs = refine_clip(c, choice, o + a * pi, a, tt, D) if REFINE and c in YAW else (0.0, 1.0)
         pos = o + a * pi + dl + a * bs * np.interp(np.r_[0.0, QS * T, T], tt, D)
-        rows[c] = dict(track=choice, fs=(pos[0] % Lc) / Lc, fe=(pos[-1] % Lc) / Lc, f6=(pos[1:7] % Lc) / Lc)
+        rows[c] = dict(track=choice, fs=a2f(choice, (pos[0] % Lc) / Lc), fe=a2f(choice, (pos[-1] % Lc) / Lc),
+                       f6=a2f(choice, (pos[1:7] % Lc) / Lc))
     return rows
 
 

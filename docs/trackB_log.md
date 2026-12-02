@@ -553,3 +553,19 @@ path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the
 - A/B with `hpc/sift_stack_gate.sbatch off|on` on the v5m pre-stack rows (`output/a1_mlpe`), same settings as `step_end_stack`, Torch align_seg{2,1,4}full features on both sides. SIFT features: `work/sift_ends` (64 shards, 44,696 ends, ok 0.96) patched by `work/sift_ends_v5m` (1,579 ends whose centre moved > 10 m).
 - Folds, ends+path: 0.9391 → 0.9393 (+0.0002). Holdout, ends+path: 0.9387 → 0.9388 (+0.0001); e_start median 3.64 → 3.55 m, e_span 4.85 → 4.79 m. OOF pred corr start 0.421 → 0.430, end 0.516 → 0.527.
 - Verdict: within noise, and seen gains reach LB at about half strength, so it isn't worth an upload. The hook in `analysis/end_stack.py` (`SIFT=` env) stays off by default.
+
+### PLAN §12 drive_match items: wrap/sign audit, L3, L1 (2026-12-02, `f1slam-b7`)
+Noisy sim (`hpc/dm_sim_ab.sbatch`: NOISE_LAP 0.02, NOISE_CLIP 0.03, YAW_LAG 0.15, REFINE=1 R_SD=15; drive pipeline before the stacker; outputs `work/vo/dm_<tag>`). All new flags are off by default, so v5m's unseen rows don't change.
+
+| run | sim score (both triples) |
+|---|---|
+| base | 0.8542 |
+| `YSIGN=-1` (yaw sign flipped) | 0.1865 |
+| `BINFIX=1` (offset bins at L/n instead of 5 m + map arc→`fraction`) | 0.8536 |
+| `BINFIX=bins` | 0.8543 |
+| `BINFIX=frac` | 0.8534 |
+| `ROBUST=1` (Student-t ν=4, IRLS in the fit) | 0.8548 |
+
+- **§12.3 audit passes.** The sign is right: corr(heading rate, map k·v) = +0.94…+0.97 on all 20 circuits, and a flipped fit collapses. The wrap is circular (FFT correlation, `% Lc`). Two small mismatches turned up: fit offsets use 5 m bins, but map bins are L/n (end-of-lap error L − n·5 = 0–4.75 m; dutch 2.6, miami 0.07, são paulo 0.5); and the map's `fraction` column differs from arc length / L by up to 3.8 m (hungarian). Fixing either doesn't help (refine with R_SD = 15 absorbs the first), so both fixes stay off.
+- **L3 robust likelihood: fail.** +0.0006 against a +0.002 bar.
+- **L1 essential-matrix VO yaw: killed.** `analysis/trackb_probes/vo_yaw.py`: 200 clips, pair failures 11 % (median 5 %). Residual sd of yaw rate vs telemetry: VO 0.416 rad/s vs HGB 0.162 (2.3× worse). Per-circuit best-lag spread: VO 0.68 s vs HGB 0.20 s. Per-pair corr with the true heading change has median 0.01, varying from −0.3 to +0.7 between clips. Even the median horizontal SIFT flow on the same band only reaches corr 0.5–0.7 (`vo_dbg.py`). Sparse geometry on the top band can't beat the learned dense-flow yaw. L2 and L4 were gated on L1, so they don't run.
