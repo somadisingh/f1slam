@@ -162,7 +162,7 @@ if mode == "holdout":
     tel = tel[tel.clip_id.isin(h.index)]
     tp = {}
     for cid, g in tel.groupby("clip_id"):
-        T = g.t_s.iloc[-1] + 0.02
+        T = g.t_s.iloc[-1]  # = duration_s (telemetry runs 0..duration_s); the metric places the six points at q * duration_s
         tp[cid] = (np.c_[np.interp(QS * T, g.t_s, g.x_m), np.interp(QS * T, g.t_s, g.y_m)], g[["x_m", "y_m"]].to_numpy())
     L = {t: resample(DATA, t)[1] for t in h.track.unique()}
     L.update({t: resample(DATA, t)[1] for t in tr.track.unique()})

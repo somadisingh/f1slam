@@ -382,9 +382,148 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   - v5m: the A1 swap realised ≥ 100 % of its holdout estimate (+0.0036 vs +0.0023), while every audio- or alignment-driven seen step realised ~50 %. Better A1 on test-only laps is the lever that transfers; seen-step gates should be discounted to about half.
   - From here on, seen-row experiments must be built on v5m, not v4m. The fix candidates in `work/lb_fix/` (abn, aff, w) are built on v4m; any that pass review are LB diagnostics only (paired against v4m 0.91649), to be ported to v5m if positive.
 
+## 25. Seen circuits: session adaptation of A1 on test-only laps (Track A, 2026-12-02)
+
+- **Idea.** Test-only laps behave like unseen sessions (§24). So frames of *other* test clips, pseudo-labelled from v5m, may match a test query better than any train frame does. Visual gains have transferred to the LB in full (v5m).
+- **Method** (`src/a1_session.py`, `hpc/a1_session_burst.sbatch`):
+  - Pseudo frame positions come from the clip's row. Knots at 0, 0.25T…0.75T and T are set from fs, the six path points projected onto the map, and fe, with linear interpolation in time between knots.
+  - Sources are confident clips only: aff1 ≥ 0.85 and A1 track posterior ≥ 0.99. The 638 exact rows and the 519 anchored rows are always included.
+  - A query never sees its own clip or its exact-footage chain (`work/overlap/pairs_same.csv`).
+  - The best 16 pseudo neighbours, with similarity − DELTA, are merged into the 64 cached train neighbours, keeping the top 64. Then `a1_hmm` (REFINE=2) and `chain_a1` (pp) run unchanged.
+- **Is there a session effect?** Medians of top-1 similarity, and how often the best pseudo frame beats the best train frame:
+
+  | pool | train top-1 | pseudo top-1 | pseudo wins | pseudo share of sources |
+  |---|---|---|---|---|
+  | holdout (other holdout laps) | 0.906 | 0.866 | 9 % | 85 % |
+  | OOF fold f (other laps of fold f) | 0.903 | 0.874 | 17–19 % | 84–87 % |
+  | **test** (other seen test clips) | **0.877** | 0.866 | **33 %** | 38 % |
+
+  Test queries sit further from train and closer to each other, as expected if test-only laps are separate sessions.
+- **No-harm check on folds.** OOF fold f takes pseudo frames from the other laps of fold f, using v5m's OOF path_audio rows. Those laps share sessions with the train database, so this measures the cost of label noise, not the gain. A1 OOF with chains, against 0.9269:
+
+  | variant | OOF |
+  |---|---|
+  | aff1 ≥ 0.85 | 0.9270 |
+  | all clips | 0.9271 |
+  | **aff1 ≥ 0.85, DELTA 0.02 (`a85d2`, used)** | **0.9274** |
+
+  Track accuracy stays 1.0. No harm; the small gain is within noise.
+- **Train-touching test clips** (638 exact labels, 519 anchors): A1 start error gets slightly worse, mean 3.16 → 3.23 m (exact) and 4.02 → 4.13 m (anchors). Those laps are in the train database, so pseudo frames can only dilute there. The final rows of these clips are overwritten by labels and anchors, so this does not reach the submission.
+- **Rebuild (`TAG=sess`).** OOF and holdout A1 are unchanged, so the stacker trains on the same rows; only test rows move.
+  - `analysis/sess_prep.py` builds the new `a1_test.csv`: 1,607 seen test clips change start/end, median 0.00093 of a lap, about one 5 m bin.
+  - Only those clips are re-aligned with `hpc/sess_realign_burst.sbatch`. Unchanged rows are byte-identical, and the aligned optimum barely moves.
+  - Then `hpc/v5m_burst.sbatch` runs with `TAG=sess`. Reusing `anchors/anchors_test.npz` from `mlpe_v5m` is valid: it depends only on the query clip set and the train frames.
+  - Result: `rebuild/sess_v5m/sub_v5m.csv`, md5 2b66648f78c1de87a6d156146d56b9af. Unseen rows are identical to v5m, tracks agree, and the validator passes. Seam fixes: 3 + 2.
+  - Against v5m, 3,993 seen rows change. Start moves have median 0.22 m and p90 2.9 m; path points move a median 0.51 m.
+  - Folds and holdout are identical to v5m (0.9390 / 0.9387) by construction.
+- **Test-side gate** (`analysis/sess_testside.py`, audio-free; exact-footage test↔test pairs on test-only laps, mean along-track disagreement over the overlap):
+  - v5m 4.46 m → sess 4.40 m, B − A −0.063 m, CI95 [−0.083, −0.045] with a bootstrap over 2,284 chains.
+  - 21 % of pairs are better and 16 % worse. On the 1,256 pairs that changed: 4.01 → 3.84 m.
+  - It is consistent in direction but small. This check can't see lap-common-mode shifts, and that is what session adaptation mainly changes.
+- **Public LB (2026-12-02): 0.91985**, which is −0.0003 against v5m (0.92012). That is within clip noise (0.0003–0.0005), so it reads as no gain. It was expected at +0.0005 to +0.001.
+  - Pair consistency improved but the LB did not. So the pairs check is blind to what moved: session pseudo-labels shift whole laps together, and this test can't see that.
+  - Self-training on v5m's own rows can't correct v5m's lap-level errors; it mostly re-applies them.
+  - Not adopted. v5m stays the selection, and session adaptation of A1 is closed. The file is in `output/sub/sub_v5m_sess.csv`.
+
+## 26. Seen circuits: path shape from other laps' telemetry (Track A, 2026-12-02)
+
+- Idea (Codex review, `docs/codex_review.md`): our six points are map-line lookups. At the six fractions, take the xy of
+  other train laps covering them, similarity-fit each lap's six points onto the map's six points, use the per-point
+  median as the shape (`m6 + w·(median − m6)`). Donors: same track, other folds, one clip per lap, not holdout.
+  `analysis/path_shape_tel.py`, `hpc/path_shape_tel.sbatch` (job 52753, 2.5 min), output `work/shape/shape_tel.csv`.
+- Folds only (13,066 OOF clips, median 59 donors per clip). Track-weighted s_path:
+
+  | fractions | map line | telemetry median, w = 0.25 / 0.5 / 0.75 / 1.0 | lap-bootstrap 95 % at w = 1 |
+  |---|---|---|---|
+  | true | 0.9852 | +0.0013 / +0.0025 / +0.0034 / +0.0038 | [+0.0036, +0.0040] |
+  | predicted (v5m OOF rows) | 0.9380 | +0.0005 / +0.0008 / +0.0010 / +0.0011 | [+0.0009, +0.0013] |
+
+- So the car's line does repeat across laps, but at our fraction errors (~4 m per point) most of the gain is lost:
+  +0.0011 s_path ≈ +0.0005 clip score ≈ +0.0005 LB at full transfer. Below Codex's own bar (+0.004 true / +0.003
+  predicted) and far below the submission gate. Not built.
+- The gain is concentrated: at predicted fractions Spanish +0.0092 s_path (true fractions +0.022), Qatar +0.0026,
+  Chinese / Hungarian +0.0020, United States +0.0018, Belgian +0.0015; 12 tracks ≤ +0.0002. On Spanish the map
+  line looks off the 2025 racing line somewhere (worth a look if anyone touches maps). Keep as an optional add-on to
+  a combined candidate (w = 1, positive on every track), not as a submission of its own.
+
+## 27. Seen circuits: lap-vote A1, direct span target, end refit off (Track A, 2026-12-02)
+
+Three follow-ups from the Codex review (`docs/codex_review.md`), all on the v5m inputs, all opt-in flags (defaults
+unchanged). None submitted.
+
+**Lap-vote A1 (idea 2).** The kNN keeps the top 64 frames; several can come from one reference lap.
+- `analysis/knn_lapid.py` recovers each neighbour's lap from its stored (track, fraction): 90.5 % resolve to one lap,
+  9.5 % are ambiguous (the same float32 fraction on several laps; left unmerged). Output `work/lapvote/a1_knn_emb_lap.npz`.
+- Repeated votes are common: on OOF frames the top-1 neighbour's own lap holds 4 of the 64 slots (p90 8) and 26 % of
+  its track's softmax weight (p90 56 %). A 25 m merge removes 22 of 64 neighbours per frame.
+- `a1_hmm.py` / `chain_a1.py` `LAPDEDUP=1 LAPBIN=<m>` (env `A1_LAPFILE`): within one (frame, lap, LAPBIN bin) only the
+  max-weight neighbour votes. Job 52778, OOF paired against `preds/A1_mlpe_r2` / `A1_mlpe_chain_pp`
+  (`analysis/lapvote_compare.py`, track-weighted, lap bootstrap):
+
+| LAPBIN | HMM | chain (pp) |
+|---|---|---|
+| 10 m | +0.0001 [+0.0000, +0.0002] | +0.0002 [+0.0001, +0.0003] |
+| 25 m | +0.0002 [+0.0001, +0.0004] | +0.0003 [+0.0001, +0.0004] |
+| 100 m | +0.0003 [+0.0001, +0.0005] | +0.0002 [+0.0000, +0.0005] |
+
+  No track flips (track acc 1.0 both). Real but far below Codex's +0.002 pass rule, and the stacker usually absorbs
+  part of an A1 gain. **No-go**; not worth the 180-task alignment rebuild. Not tried: a wider list (K > 64, GPU kNN
+  rerun) to refill the slots the merge frees.
+
+**Direct span target (review section 3).** `end_stack.py SPAN_MODE=1`: end shift = start shift + a direct model of
+the signed span error; `SPAN_MODE=2`: mean of that and the separate end model. Job 52782 (`hpc/ends_ab.sbatch`), same
+inputs and `PATH_TARGET_DT=0.02` as v5m, so v5m's stacker run (job 52734 task 0) is the paired baseline.
+- Span-error prediction corr 0.586 direct vs 0.563 implied by the two separate models.
+- SPAN_MODE=1: OOF 0.9389 → 0.9393 (paired +0.0004 [+0.0003, +0.0005], all 5 folds +0.0002…+0.0004), holdout
+  0.9386 → 0.9392; e_span median 4.79 → 4.70 m. SPAN_MODE=2: OOF +0.0003 [+0.0002, +0.0003], holdout 0.9390.
+- Test-side pairs (`analysis/sess_testside.py`, audio-free, 3,371 test-only pairs): SPAN_MODE=1 +0.031 m
+  [+0.013, +0.048] (slightly worse), SPAN_MODE=2 −0.002 m [−0.011, +0.007].
+- Below the gate. Keep SPAN_MODE=2 as an optional add-on to a combined candidate.
+
+**End refit off (review section 3; §24 found v4e's end refit worsens test-only end boundaries by 1.41 m).**
+path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the v5m stacker and rebuild.
+- Pre-stack OOF 0.9333 → 0.9327, but after the stacker OOF 0.9389 → 0.9389 and holdout 0.9386 → 0.9383: the stacker
+  recovers what the refit gave on folds.
+- Test-side pairs: −0.103 m [−0.144, −0.063] (better; pairs better 35.7 %, worse 28.8 %).
+- Folds cannot see the test-only effect, so only an LB A/B can decide. Candidate on burst:
+  `rebuild/endsab_wf0/sub_v5m.csv` (md5 d9760551…, 10,440 rows; unseen rows identical to v5m; 6,470 seen rows moved, path points median 0.7 m).
+  Caveat: §25's test-side improvement did not show on the LB (−0.0003).
+- **LB A/B (2026-12-02): 0.91991 vs v5m 0.92012 (−0.0002).** Not adopted; the end refit stays. Second time a
+  test-side pair gain did not transfer to the LB (§25 −0.0003), so that check is not a usable gate on its own.
+
+## 28. Seen circuits: local-feature re-ranking of A1 candidates (Track A, 2026-12-02)
+
+- Idea (Codex review, top slot): verify A1's kNN candidates with local features and let geometric support re-rank
+  them. `analysis/rerank_lf.py` (plan / feat / match / merge), `hpc/rerank_pilot.sbatch` (job 52814, CPU only, about
+  10 min on 4 nodes). `a1_hmm.py RRG=<g>` adds `g * log1p(inliers)` to a candidate's softmax logit (`A1_RRFILE`);
+  `RRONLY=1` lets only verified candidates vote in verified frames. Defaults unchanged.
+- Setup: 600 random OOF clips (27,055 sampled frames). Per frame, the top 8 candidates with distinct (reference lap,
+  25 m bin), whose database frame is known (`knn_lapid.py` now also saves `nbr_frame`). SIFT (400 features) on the
+  scenery band at 960x540 (top 248 rows), ratio test 0.8, matches moving < 1.5 px dropped (halo, TV graphics),
+  MAGSAC fundamental matrix at 1.5 px. 158k frames described in 9,893 clips (about 1.3 s per clip).
+- Frame level: inliers fall with the candidate's position error (mean 74 at < 5 m, 69 at 5–15 m, 57 at 15–50 m, 39
+  beyond 50 m, 15 on a wrong track), but they add little on top of descriptor similarity. Top pick within 10 m:
+  similarity alone 0.7935, best blend 0.7984 (g = 2), inliers alone 0.7740; best of the 8 candidates 0.9837. The
+  relative zoom of a similarity fit on the inliers barely tracks the along-track offset (corr +0.18; residual
+  5.84 m vs 6.05 m raw).
+- HMM level, paired against `preds/A1_mlpe_r2` on the 600 pilot clips (track-weighted, lap bootstrap):
+  RRG 0.5 +0.0003 [−0.0002, +0.0010]; RRG 1 +0.0004 [−0.0003, +0.0013]; RRG 2 −0.0003 [−0.0011, +0.0009];
+  RRG 1 + RRONLY +0.0004 [−0.0003, +0.0013]. No track flips; start median 4.52 → 4.43 m.
+- **No-go.** Not significant and an order below the +0.002 pass rule. The global descriptor already finds the right
+  place; what is missing is metre-level position within it, and match counts carry little of that. Not tried: a
+  learned matcher (SuperPoint/LightGlue needs a GPU and an install; not in the burst env), or using matched geometry
+  to estimate the along-track offset directly (frame_align already does fine alignment downstream).
+
 ## Running now (claims, so we don't duplicate)
 
-- Mine: LB-shortfall attribution (§24): stress test + test-side checks (`f1b_la_*`, `work/lb_attr/`); seen audio-fix candidates for test-only laps (`f1b_fx_*`, `work/lb_fix/`: adabn shape, §14 affine inverse, half path_audio weights).
+- Mine (`Running experiments` session, claimed 2026-12-02 01:00; Torch jobs `f1b_*`, dirs `work/v5m_torch`, `work/addons`, `work/lb_fix`, `work/unseen_stress`, `work/qpts`, code copy `repo_b`):
+  - Reproduce v5m on Torch: fused-A1 frame_align SEG 2/1/4 from `output/a1_mlpe`, v5m chain, md5 must equal 02abf6e6….
+  - On that base: SPAN_MODE=2, telemetry path shape (w = 1), SIFT end features, PATH_TARGET_DT=0, one at a time and combined → folds/holdout gates → one LB candidate against v5m.
+  - frame_align `QPTS=1` path-point features in the v5m stacker → gates → LB A/B (v4i had no fold gain; visual steps transfer better on LB, §24). Proper visual path-point localisation stays with Track A.
+  - Fix candidates (abn, aff, w; built on v4m): review, port survivors to v5m.
+  - Codex unseen stress-simulation stacker (docs/codex_review.md): pass ≥ +0.005 unseen sim under stress.
+  - Done: LB-shortfall attribution (§24).
+- `f1slam-b7` (proposed split, 2026-12-02): PLAN §12 items that touch `src/drive_match.py`: §12.3 wrap/sign audit, L3 robust likelihood, L1 essential-matrix VO yaw → L2 → L4.
 - `f1slam-b7` (other session): SIFT end features in production (CPU). Gate passed against the stacked holdout prior (`work/lb_attr/testside/ho_stack_v4r.csv`, 117 ends), median |err| stacked → 0.5 blend: ≤ 40 m/s 2.84 → 2.05 m; 40–65 m/s 4.21 → 4.56 (worse); 65+ m/s 5.45 → 4.54; overall 3.89 → 3.79. LightGlue gives nothing below 40 m/s. Search is centred ±30 m on the stacker's pre-stack rows: `oof_rows_v4r.csv` (OOF), `ho_rows_v4r1.csv` (holdout), `preds/sub/sub_v4r_pa.csv` (test, md5 07efc580…). Reference exclusions: OOF queries skip the same (track, group_id) and all holdout laps; holdout queries skip holdout laps; test queries use every train clip. Output per clip end: (sift_frac, n_inl, ok). Next: added as stacker features → gate on folds and holdout → LB A/B against v4m.
   - Rebased on the Track A handoff (2026-12-02): the v4r and v5m pre-stack centres differ by median ≈ 1 m (p90 5–8 m), well inside the ±30 m window, so the v4r run (`work/sift_ends/`, 64 shards) stays valid. The 1,579 ends whose centre moved > 10 m (test 735, OOF 690, holdout 154; list in `work/sift_moved.csv`) are re-run on the v5m centres with `SIFT_PRIOR=v5m SIFT_ONLY=…` (`hpc/sift_patch.sbatch` → `work/sift_ends_v5m/`) and replace the v4r values for those ends. Stacker gate and LB A/B are now against v5m. If Track A's test-session adaptation is adopted, only the test ends whose centre moves again need the same patch.
 - **Handoff from Track A (2026-12-02): new-A1 rows for v5m are in `output/a1_mlpe/`** (MD5SUMS inside). Rebase SIFT end features and the audio-fix candidates on these, not on the v4r/v4m rows:
@@ -393,11 +532,16 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   - `v5m_sub_v4h2_3align.csv`, `v5m_sub_v5l.csv`, `v5m_anchor_rows_v5l.csv`, `v5m_sub_v5m.csv`: the rest of the v5m chain (v5m = LB 0.92012, md5 02abf6e6…). LB A/Bs pair against v5m from now on.
   - Same files on burst: `/scratch/ss20288/f1/work/handoff_mlpe/`.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
-- **Track A (Somaditya), claimed 2026-12-02: test-session adaptation of A1 on seen circuits.**
+- **Track A (Somaditya), claimed 2026-12-02: test-session adaptation of A1 on seen circuits.** Done: §25, LB 0.91985 (−0.0003 vs v5m), not adopted; closed.
   - Method: confidently placed seen test frames get pseudo lap positions from v5m rows. Sources are the 638 exact rows, the 519 anchored rows, and high-aff1 rows. Those frames are added to the train kNN database for test queries only. The query's own clip and its exact-footage chain are excluded. Test clips are then re-decoded with the A1 HMM and chains, and the result is rebuilt with `hpc/v5m_burst.sbatch` under a new TAG.
   - OOF and holdout A1 stay unchanged. The gate is the test-side pair and anchor check from §24, then an LB A/B against v5m.
   - Not touching: audio (speed model, audio_adapt, AdaBN, affine), the SIFT/LightGlue end features, the unseen circuits (`drive_refine.py`, `pseudo_refine.py`), or the stacker.
   - If adopted, the pre-stack test rows change. Any SIFT test search centres would then need to be rebuilt from the new `v5m_sub_v4e_pathaudio_ends.csv`.
+- **Track A (Somaditya), claimed 2026-12-02: Codex review follow-ups (docs/codex_review.md).**
+  - Done, §27. Lap-vote A1 (mine): no-go (+0.0002…+0.0004 OOF).
+  - Two read-only A/Bs in your area, opt-in flags only (defaults unchanged, v5m reproduces): direct span residual in the stacker (`end_stack.py SPAN_MODE=1/2`) and path_audio with the end refit off (`WF=0`). Job 52782, outputs in `rebuild/endsab_*` on burst. Results in §27: span +0.0004 OOF (below gate); end refit off is fold-neutral but better on test-side pairs; LB 0.91991 (−0.0002 vs v5m), not adopted.
+  - Done, §28. Local-feature re-ranking of A1 candidates (mine): no-go (+0.0004, CI includes 0, on 600 OOF clips).
+  - Not touching: unseen circuits, the unseen stacker, audio, SIFT/LightGlue end features, LB attribution.
 
 ## Next
 

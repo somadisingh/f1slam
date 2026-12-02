@@ -12,6 +12,7 @@ fs_sd_m from the forward-backward marginal at t = 0; span_sd_m = heuristic (0.03
 Outputs (contract, PLAN section 4): <out>/{oof,holdout,test}.parquet, submission.csv, eval_*.csv.
 Usage: env/bin/python -u -I src/a1_hmm.py <emb_dir> <data_dir> <out_dir> [desc=emb] [workers=11] [key=val ...]
 """
+import os
 import sys
 import time
 from multiprocessing import get_context
@@ -24,7 +25,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from metric import score  # noqa: E402
 from submission import TRACKS, track_csv, write  # noqa: E402
 
-P = dict(BIN=5.0, BETA=50.0, SIG=1.5, EPS=0.1, CV=0.12, S0=0.6, TEMP=1.0, MIN_MASS=0.02, MAX_TRACKS=4, REFINE=0, WIN=15.0)
+P = dict(BIN=5.0, BETA=50.0, SIG=1.5, EPS=0.1, CV=0.12, S0=0.6, TEMP=1.0, MIN_MASS=0.02, MAX_TRACKS=4, REFINE=0, WIN=15.0,
+         LAPDEDUP=0, LAPBIN=25.0, RRG=0.0, RRONLY=0)
+# LAPDEDUP=1 (Codex review idea 2): neighbours from one reference lap within one LAPBIN-metre bin count once (the
+# max-weight one). Needs A1_LAPFILE = npz with nbr_lap (analysis/knn_lapid.py). Default 0 = unchanged behaviour.
+# RRG > 0: local-feature re-ranking (analysis/rerank_lf.py, env A1_RRFILE): logit += RRG * log1p(SIFT inliers);
+# RRONLY=1: in verified frames only the verified candidates vote. Defaults 0 = unchanged behaviour.
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 G = {}  # globals shared with workers (fork)
 
@@ -159,14 +165,35 @@ def refine(pos, times, tt, ii, jj, nf, w, L, t):
     return a + s_ * np.interp(tt, tg, d)
 
 
+def lap_dedup(w, nt, nf, nl):
+    """Zero all but the max-weight neighbour in each (frame, reference lap, LAPBIN bin); unknown laps (< 0) untouched."""
+    ii, jj = np.nonzero((nl >= 0) & (w > 0))
+    if not len(ii):
+        return w
+    b = np.floor(nf[ii, jj] * G["Lk"][nt[ii, jj]] / P["LAPBIN"]).astype(np.int64)
+    key = (ii.astype(np.int64) << 36) | (nl[ii, jj].astype(np.int64) << 13) | b  # lap code < 2^23, bins < 2^13
+    o = np.lexsort((-w[ii, jj], key))
+    ks = key[o]
+    drop = o[np.r_[False, ks[1:] == ks[:-1]]]
+    w = w.copy()
+    w[ii[drop], jj[drop]] = 0
+    return w / w.sum(1, keepdims=True)
+
+
 def decode_clip(c):
     lo, hi = G["off"][c], G["off"][c + 1]
     nt, nf, ns = G["nt"][lo:hi], G["nf"][lo:hi], G["ns"][lo:hi].astype(np.float64)
     times = G["fidx"][lo:hi] / 50.0
     T = G["nframes"][c] / 50.0
+    if "rr" in G:
+        ns = ns + P["RRG"] * np.log1p(G["rr"][lo:hi].astype(np.float64)) / P["BETA"]
+        if P["RRONLY"]:
+            nt = np.where(G["rrv"][lo:hi, None] & ~G["rrc"][lo:hi], -1, nt)
     w = np.exp(P["BETA"] * (ns - ns.max(1, keepdims=True)))
     w[nt < 0] = 0
     w /= w.sum(1, keepdims=True)
+    if P["LAPDEDUP"]:
+        w = lap_dedup(w, nt, nf, G["nl"][lo:hi])
     mass = {k: w[nt == k].sum() / len(w) for k in np.unique(nt[nt >= 0])}
     cands = sorted([k for k, m in mass.items() if m >= P["MIN_MASS"]], key=lambda k: -mass[k])[:P["MAX_TRACKS"]]
     out = {}
@@ -225,6 +252,14 @@ def main():
     maps = load_maps(DATA)
     seen = sorted({TRACKS[k] for k in np.unique(z["frame_track"]) if k >= 0})
     G["maps"], G["prof"] = maps, speed_profiles(DATA, maps, seen)
+    if P["LAPDEDUP"]:
+        G["nl"] = np.load(os.environ["A1_LAPFILE"])["nbr_lap"]
+        G["Lk"] = np.array([maps[t][2] for t in TRACKS])
+        assert G["nl"].shape == G["nt"].shape and P["LAPBIN"] >= 2.0
+    if P["RRG"] or P["RRONLY"]:
+        rr = np.load(os.environ["A1_RRFILE"])
+        G.update(rr=rr["inl"], rrc=rr["cand"], rrv=rr["ver"])
+        assert G["rr"].shape == G["nt"].shape
     G["B_all"] = sum(int(np.ceil(maps[t][2] / P["BIN"])) for t in seen)
     print(f"{len(ids)} clips, seen tracks {len(seen)}, B_all {G['B_all']}, {time.time() - t0:.0f}s", flush=True)
 
