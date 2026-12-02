@@ -315,10 +315,24 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - The commands were reconstructed from sacct SubmitLines, Slurm logs and session transcripts, then rerun on Torch (`work/rebuild_check/`). Byte-identical to the originals: v4e oof/holdout/build (a3990e57 / b578d56a / 67aa5161), v4h stacker (61607b4c), v4h_endstack3 (3fb9b612), v4h_ts (2831ab91), unseen_v1 (c96998f6), v4j (7ad1ba6f), overlap_detect (f668ea9f), one frame_align task (SEG=2, austrian chunk 2) and one thumbs shard. Not rerun: the full thumbs array and the SEG 1/4 arrays (~26 task-hours).
 - Findings: v4h is `sub_v4h2_3align.csv` (not `sub_v4h_3align.csv`, an earlier run with holdout laps in the median profile) + the 638 rows reset. The original run mixed A1 flavours (OOF REFINE=0, holdout/test REFINE=2). Holdout mode of path_audio reads `f25..f75` from the holdout parquet.
 
+## 23. Audio target from xy displacement: no gain over RATE (2026-12-01)
+
+- `f1slam-b7` found that integrating telemetry `speed_mps` reproduces the holdout path shape far worse than xy displacement does (true ends: s_path 0.939 vs 0.986), and that our audio shape errors follow `speed_mps`'s deviation from xy. It retrained `src/audio_speed.py` with `TARGET=xy` (`preds/audio_xy`) plus a seed-matched `speed_mps` control (`preds/audio_sp1`); 1 seed each, test + holdout speeds only.
+- Holdout check (`work/xy_check/`, `path_audio.py holdout` with `FSFE=1 WF=0.5 W=0.7`, full pipeline, predicted ends):
+
+  | audio | RATE=0 | RATE=1 (g from speed_mps) |
+  |---|---|---|
+  | control, speed_mps target (1 seed) | 0.9274 (s_path 0.9293) | 0.9286 (0.9318) |
+  | xy target (1 seed) | 0.9279 (0.9300) | 0.9279 (0.9307) |
+  | current `preds/audio_speed` (3 seeds, used in v4l/v4m) | 0.9274 (0.9294) | **0.9287 (0.9320)** |
+
+- Shape alone (`rate_shape`, s_path): xy-target linear shape beats the control's linear shape (true ends 0.9312 vs 0.9292; predicted ends 0.9277 vs 0.9280), but not `speed_mps` audio + RATE (0.9357 / 0.9318). With g(f) learned from xy displacement instead of `speed_mps` (`XYG=1`), the rate and linear shapes are identical to 4 decimals: g is flat, because xy displacement already equals map distance. So RATE is the same correction (`speed_mps` → true motion, location by location), learned exactly from telemetry rather than implicitly by the audio net. The xy-speed oracle reaches 0.983 with true ends, so the remaining gap is audio error, not the target.
+- Verdict: no-go. v4m stays.
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: nothing running.
-- `f1slam-b7` (other session): seen path shape via the audio target. On holdout with true ends, integrating telemetry `speed_mps` gives s_path 0.939, while xy displacement gives 0.986, and our audio shape errors track speed_mps's deviation from xy (corr 0.69). Retraining `src/audio_speed.py` with `TARGET=xy` into `preds/audio_xy/` (jobs `f1x_*`). Baselines to beat (holdout s_path): audio_lin 0.9297 / audio_rate 0.9357 with true ends, 0.9287 / 0.9318 with predicted ends. Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
+- `f1slam-b7` (other session): its xy-target audio check is done (§23, no gain). Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
