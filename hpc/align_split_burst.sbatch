@@ -1,9 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=f1asplit
-#SBATCH --partition=c12m85-a100-1
-#SBATCH --gres=gpu:1
-#SBATCH --cpus-per-task=12
-#SBATCH --mem=80G
+#SBATCH --partition=n2c48m24
+#SBATCH --cpus-per-task=24
+#SBATCH --mem=20G
 #SBATCH --time=00:45:00
 #SBATCH --array=0-11
 #SBATCH --output=/scratch/ss20288/f1/logs/asplit_%A_%a.out
@@ -13,10 +12,10 @@
 # split NS ways; the last part to finish
 # merges them (rows sorted by clip_id = frame_align's own query order) into align_<track>_<k>.csv and marks the task done.
 # Each part is run by the first copy that takes its lock.
-# GPU (A100) partitions: account cs_gy_6643-2026fa only (the other two have small GPU budgets; CPU-only jobs still bill GPU minutes there).
+# CPU only (n2c48m24, 24 cpu / 23.5 GB nodes): end_stack peaks at 1.8 GB RSS (sacct, job 51828), nothing here needs a GPU.
+# Never put these on the A100 partitions (they bill GPU minutes; if ever needed there, account cs_gy_6643-2026fa only).
 #   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
-#     env -u SLURM_GET_USER_ENV sbatch -A $a -p n2c48m24 --gres=none --cpus-per-task=16 --mem=20G --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch; done
-#   env -u SLURM_GET_USER_ENV sbatch -A cs_gy_6643-2026fa --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch
+#     env -u SLURM_GET_USER_ENV sbatch -A $a --export=ALL,TAG=mlpe hpc/align_split_burst.sbatch; done
 set -euo pipefail
 R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}

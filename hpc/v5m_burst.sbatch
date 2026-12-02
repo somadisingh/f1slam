@@ -1,9 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=f1v5m
-#SBATCH --partition=c12m85-a100-1
-#SBATCH --gres=gpu:1
-#SBATCH --cpus-per-task=12
-#SBATCH --mem=80G
+#SBATCH --partition=n2c48m24
+#SBATCH --cpus-per-task=24
+#SBATCH --mem=20G
 #SBATCH --time=04:00:00
 #SBATCH --requeue
 #SBATCH --output=/scratch/ss20288/f1/logs/v5m_%j.out
@@ -12,8 +11,10 @@
 # anchors (src/anchor_seen.py test, REL=0.02 SB=3 PATH_ANCHOR=0, docs/trackB_log.md section 21) -> seam fix.
 # The anchor speed file is picked by reproducing v4m's anchored rows from v4l (test_speed vs audio_adapt_test_speed).
 # Path points and the v4l anchor check run first; then it waits for the TAG alignment array. First copy to start takes the lock.
-# GPU (A100) partitions: account cs_gy_6643-2026fa only (the other two have small GPU budgets; CPU-only jobs still bill GPU minutes there).
-#   env -u SLURM_GET_USER_ENV sbatch -A cs_gy_6643-2026fa --export=ALL,TAG=mlpe hpc/v5m_burst.sbatch
+# CPU only (n2c48m24, 24 cpu / 23.5 GB nodes): end_stack peaks at 1.8 GB RSS (sacct, job 51828), nothing here needs a GPU.
+# Never put these on the A100 partitions (they bill GPU minutes; if ever needed there, account cs_gy_6643-2026fa only).
+#   for a in cs_gy_6643-2026fa cs_gy_6923-2026fa cs_gy_9223_int3-2026fa; do
+#     env -u SLURM_GET_USER_ENV sbatch -A $a --export=ALL,TAG=mlpe hpc/v5m_burst.sbatch; done
 set -euo pipefail
 R=/scratch/ss20288/f1
 TAG=${TAG:-mlpe}
