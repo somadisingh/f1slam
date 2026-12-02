@@ -21,6 +21,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import a1_hmm  # noqa: E402
+from chain_a1 import build_arrays, components, member_preds  # noqa: E402
 from geo_assign import frag_stats, search  # noqa: E402
 from geo_match import PHYS, QS, TRIPLES, rows_from  # noqa: E402
 from metric import score  # noqa: E402
@@ -28,6 +29,8 @@ from speed_from_map import curvature, profile, resample  # noqa: E402
 from submission import TRACKS  # noqa: E402
 
 K, ROUNDS = 32, 2
+CHAIN = os.environ.get("REFINE_CHAIN")  # pairs_same.csv: decode clips sharing footage as one chain (src/chain_a1.py)
+PAIRS = None
 
 
 def knots(o, T):
@@ -74,6 +77,21 @@ def refine_round(preds, z, pos_of, maps, prof):
     for k, c in enumerate(clips):
         o = res[k].get(trk[k])
         new[c] = dict(track=preds[c]["track"], fs=o["fs"], fe=o["fe"], f6=o["f6"]) if o else preds[c]
+    if CHAIN:  # chains of clips on the same (predicted) circuit replace their members' single-clip decodes
+        ci = {c: k for k, c in enumerate(clips)}
+        pr_ = PAIRS[PAIRS.clip_a.isin(ci) & PAIRS.clip_b.isin(ci)]
+        pr_ = pr_[[preds[a]["track"] == preds[b]["track"] for a, b in zip(pr_.clip_a, pr_.clip_b)]]
+        comps = components(pr_, set(ci))
+        a1_hmm.G.update(build_arrays(comps, ci, off, fidx, nfr_all[idx], nt, nf, ns), TRAJ=True)
+        with get_context("fork").Pool(20) as pool:
+            cres = dict(pool.imap_unordered(a1_hmm.decode_clip, range(len(comps)), chunksize=4))
+        zc = {"n_frames": nfr_all[idx]}
+        mp = member_preds(comps, cres, zc, ci, maps, path="pp")
+        for c, r in mp.items():
+            if r["track"] == preds[c]["track"]:
+                new[c] = dict(track=r["track"], fs=r["fraction_start"], fe=r["fraction_end"],
+                              f6=np.array([r[f"f{int(q * 100)}"] for q in QS]))
+        a1_hmm.G["TRAJ"] = False
     return new
 
 
@@ -89,7 +107,10 @@ def to_df(preds, maps):
 
 
 def main():
+    global PAIRS
     DATA, E, GD, OS, OUT = map(Path, sys.argv[1:6])
+    if CHAIN:
+        PAIRS = pd.read_csv(CHAIN)
     OUT.mkdir(parents=True, exist_ok=True)
     zz = np.load(E / "a1_frames.npz")
     ids_all = zz["clip_ids"]

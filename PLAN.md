@@ -12,6 +12,48 @@ joint phase. Provenance tags: **[measured]** our runs, **[lit]** a cited paper i
 
 ---
 
+## 0. Where we are and who owns what (updated 2026-12-02; supersedes the ownership lines in §4–§6)
+
+**Score.** Public LB best **0.91649** (v4m, Track B, 2026-12-01; expected ≈ 0.924, shortfall under study in
+`docs/trackB_log.md` §24). Kaggle closes **9 Dec 2026 23:59**; report + code ZIP due **16 Dec**.
+
+**What actually got built vs this plan.** The plan's B2 (speed model, with audio), B4 (test-only circuits by
+geometry) and X1/S2 (label copy from shared footage) were done and carry most of the score. Most later gains came from
+work the plan did not have: audio-shaped path points + end refit, fine frame alignment against other laps, a residual
+end/path stacker (which took the place of §7's product-of-experts fusion), the learned distance→fraction rate
+(`RATE=1`), the lap-seam fix, partial train-footage anchors, per-circuit yaw lags, an unseen-circuit residual stacker
+and test-audio fine-tuning (all in `docs/trackB_log.md`). Not done and dropped: B1 (DPVO / SEA-RAFT noise), video
+motion models and B3's motion-only submission (audio replaced them), §7 calibrated fusion, S1 metadata check.
+
+**Ownership.** The split moved from "appearance vs motion" to "visual localiser vs everything downstream of it".
+
+| Area | Owner | Scope |
+|---|---|---|
+| **Track A: seen-circuit visual localiser** | Somaditya | A1 and its upgrades: descriptors (MegaLoc + PE-core fusion), kNN/HMM decoding, test↔test chains, any new localiser (A2/A3, fine-tuned descriptors, local-feature matching of frames against train frames). Delivers the **A1 handoff** below. Also rebuilds Track B's seen pipeline on a new A1 (`hpc/rebuild_v4e_v4j.sh`, `hpc/v5m_burst.sbatch`) and reports the gate numbers. |
+| **Track B: seen refinement layers** | teammate | Everything that consumes the A1 handoff for seen rows: path_audio (shape, end refit, `RATE`), frame alignment (`src/thumbs.py`, `src/frame_align.py`), end/path stacker (`analysis/end_stack.py`), exact-footage rows, partial anchors, seam fix. |
+| **Track B: unseen circuits + audio** | teammate | Audio speed model and test-audio adaptation, open-set rows (3,332 test clips), whole-drive matching, yaw lags, unseen stacker, LB-shortfall attribution (Track B log §24). |
+| Overlap | — | Local-feature end placement (DISK + LightGlue, teammate's `f1slam-b7` session, running) is a localiser, so Track A by this table; it stays with that session until it reports, and an adopted version enters through the A1 handoff or as stacker features. New work is claimed in `docs/trackB_log.md` "Running now" before it starts. |
+| Shared | both | Submission decisions (gate in §4; both agree before a submit; every holdout look in `docs/holdout_log.md`), the report, the code ZIP, the list of pretrained models and AI use. |
+
+**A1 handoff (Track A → Track B)**, the format of `analysis/rebuild_inputs.py`: `a1_oof.csv` (13,066 OOF rows:
+clip_id, fold, track, fraction_start, fraction_end, x1…y6), `a1_holdout.parquet` (2,174 rows + f25…f75), `a1_test.csv`
+(10,440 rows in sample_submission order; unseen-circuit rows kept from the current best submission). Track B's seen
+pipeline runs on any A1 in this format; the unseen rows never depend on A1.
+
+**A1 rebuild status (2026-12-02, burst).** The fused A1 (MegaLoc + PE-core + chains, `preds/A1_mlpe_chain_pp`, seen
+OOF 0.9269 vs 0.9226) run through Track B's seen pipeline:
+
+| build | seen OOF | seen holdout | est-LB gain (folds / holdout) | file on burst |
+|---|---|---|---|---|
+| v5 = v4j recipe | 0.9389 (v4h 0.9382) | 0.9383 (v4h 0.9352) | +0.0006 / +0.0027 | `rebuild/mlpe/sub_v4j_rebuilt.csv` |
+| v5m = v4m recipe (RATE, seam fix, anchors, v4m's unseen rows) | 0.9390 (v4l 0.9386) | 0.9387 (v4l 0.9360) | +0.0003 / +0.0023 | `rebuild/mlpe_v5m/sub_v5m.csv` |
+
+The stacker absorbs most of the A1 gain (A1 alone led by +0.0043 OOF), so better retrieval alone no longer moves the
+score. Track A gains now have to be ones the stacker cannot reconstruct: Track B log §17 shows within-clip shape is
+the bottleneck (perfect shape with our ends: +0.028 s_path ≈ +0.012 LB; perfect ends with our shape: +0).
+
+---
+
 ## 1. What is scored
 
 `clip = track_ok × (0.10 + 0.25·s_start + 0.15·s_span + 0.50·s_path)`; s_start = 1 − e_start/100 m,
@@ -122,7 +164,7 @@ bootstrap resamples **laps** (not clips). A change is adopted only if it gains �
 95 % CI above 0. Open-set work also reports leave-3-seen-tracks-out folds. The frozen holdout is touched once
 per track, at the end. Leaderboard = sanity check only (public 50 % of test).
 
-## 5. Track A — appearance localiser (owner: Somaditya)
+## 5. Track A — appearance localiser (owner: Somaditya; current scope in §0)
 
 Goal: seen-track ID ≥ 99.5 %, median start error ≤ 5 m, fraction(t) for the path, and a calibrated
 "not a seen circuit" score.
@@ -174,6 +216,8 @@ median 5.0 % (flow alone 0.52 / 10.6 %; both 0.81 / 5.6 %). Audio beats video mo
 span on seen circuits (≈ 1.7 %), so it is used where speed is unknown: the unseen-circuit geometry HMM
 (transition mean = W·v_audio(t) + (1−W)·v_physics(s)).
 **v3 candidate (2026-12-01).** GEO_W = 0.5 + pseudo-label refine (`src/pseudo_refine.py`, 2 rounds), circuit assignment held at v2's (`ASSIGN_GD`), plus A1 REFINE=2 on seen tracks. `src/gate.py`: est-LB +0.0070 on folds (lap-bootstrap CI +0.0062…+0.0078; unseen sim 0.694 → 0.741, seen 0.9226 → 0.9236) and +0.0070 on the holdout (seen flat, unseen holdout laps 0.688 → 0.742). **Gate passes** → `preds/sub/sub_v3_a1r2_overlap_geo05ref.csv`; expected LB ≈ 0.880; **LB 0.87686** (+0.0036). The simulation overstates the unseen gain by about 2×.
+**Test↔test chains (2026-12-01, `src/chain_a1.py`, `GEO_CHAIN` in `src/geo_match.py`, `REFINE_CHAIN` in `src/pseudo_refine.py`).** 63 % of test clips share exact footage with another test clip (offsets exactly consistent; median chain = 2 clips, twice the clip's span). Chains are decoded as one longer clip and members read their positions off the chain trajectory. Seen (OOF): 0.9236 → 0.9257 using the chain's Viterbi path for all outputs (the refined path, REFINE=2, hurts on chains: 0.911 → 0.888 s_path on linked clips). Unseen sim (fixed assignment, after pseudo-refine): 0.741 → 0.748; geometry alone gains more (0.709 → 0.724) but refinement absorbs most of it. Gate vs v3: +0.0025 on folds (CI +0.0017…+0.0033), +0.0034 on the holdout → **below the +0.005 bar; held**, to be stacked with the next change.
+**Backbone pilot (2026-12-01, `src/pilot_embed.py`, `src/pilot_eval.py`).** Frozen DINOv3-L/16 and PE-core-L/14 (timm) on the A1 band/frames, A1 kNN + HMM (REFINE=2), 4 weak seen tracks (Monaco, Azerbaijan, Italian, Belgian; 3,024 clips, database = those tracks). Track-weighted: MegaLoc 0.9079; DINOv3 0.8948; PE pool 0.8926; PE patch-mean 0.8758; MegaLoc+DINOv3 0.9064; **MegaLoc+PE pool 0.9110 (+0.0031, lap-bootstrap CI +0.0018…+0.0046)**; all three 0.9083. Single newer backbones lose to MegaLoc (start 5.6–6.0 m vs 4.8 m); PE-core adds complementary signal. (timm DINOv3 with num_classes=0 pools by patch mean, so the 'cls' variant equals 'mean'.)
 **A2 — lap-position classifier (days 4–9).** Frozen DINOv2/v3 (or PE-core) per-frame embeddings → temporal
 transformer → track × ~1,000 lap-bin soft labels; per-frame speed auxiliary head; clip-consistent decoding.
 *Deliverable:* `preds/A2_lapcls/`.
@@ -182,7 +226,7 @@ positives from different laps; night-style augmentation from own frames. *Delive
 **A4 — open-set score and X0 (days 3–14, alongside).** Max-logit / retrieval-confidence score; threshold on
 leave-3-tracks-out folds; X0 (are confident test positions inside the train coverage holes?).
 
-## 6. Track B — motion, geometry and the test-only circuits (owner: teammate)
+## 6. Track B — motion, geometry and the test-only circuits (owner: teammate; current scope in §0)
 
 > Live Track B work log (methods, results, files, what's running): `docs/trackB_log.md`.
 

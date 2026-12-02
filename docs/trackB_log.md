@@ -20,7 +20,10 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4k (built; superseded by v4l) | v4h seen rows + unseen rows rebuilt with the yaw lag fixed upstream (`YAW_LAG=0.15`) on `f1slam-b7`'s fine-tuned test audio (`TEST_SCALE=1.0`), then the unseen stacker retrained on lag-fixed sim rows (ends + path, a = 0.5) (§16); `output/sub/sub_v4k_ftlag_stack.csv`, md5 b160e1ae… | seen part = v4h. Unseen sim (noisy, leave-one-circuit-out): 0.9041 / 0.9055 vs v4j's 0.9044 / 0.9061, same within noise. On top of that come the fine-tuned audio (leave-group-out 15.6 → 11.4 m) and no 0.978 over-shrink on the 55–60 m/s band; neither is sim-checkable → expected LB ≈ 0.923–0.924 |
 | v4k0 (built, fallback) | v4k without the stacker (lag fix + fine-tuned audio only); `output/sub/sub_v4k0_ftlag.csv`, md5 02d77294… | unseen sim 0.8981 / 0.8992 (lag fix alone +0.0123 over the unfixed refine) → expected ≈ 0.922 |
 | v4l (built; superseded by v4m) | seen: path_audio with `RATE=1` (audio distance → track fraction through a learned per-location rate, §18) + the v4h stacker. Unseen: per-circuit yaw lags (dutch 0.15 / miami 0.21 / são paulo 0.30 s, `f1slam-b7`'s apex statistic, §19) + fine-tuned audio + unseen stacker a = 0.5. Plus the lap-seam fix (§20); `output/sub/sub_v4l_rate_lagc_seam.csv`, md5 4084128f… | seen: folds 0.9386 vs v4h 0.9382, holdout 0.9360 vs 0.9352. Unseen sim 0.9052 / 0.9056 vs v4k 0.9041 / 0.9055. Seam fix: crossing rows 0.73 → 0.95 (OOF), 0.82 → 0.97 (holdout). Each piece is small and positive → expected LB ≈ 0.924 |
-| **v4m (submitted)** | v4l + `f1slam-b7`'s partial train-footage anchors on 514 seen test rows (start/end blended with the anchor-implied start/end, `REL=0.02 SB=3`, path points moved along the map with the new ends, §21); `output/sub/sub_v4m_anchor.csv`, md5 47725776… | **0.91649** (best; +0.0102 over v4a, but 0.0075 under the ≈ 0.924 expected, §24) |
+| v4m (submitted) | v4l + `f1slam-b7`'s partial train-footage anchors on 514 seen test rows (start/end blended with the anchor-implied start/end, `REL=0.02 SB=3`, path points moved along the map with the new ends, §21); `output/sub/sub_v4m_anchor.csv`, md5 47725776… | 0.91649 (+0.0102 over v4a, but 0.0075 under the ≈ 0.924 expected, §24) |
+| **v5m (Somaditya, submitted)** | v4m's recipe rebuilt on the fused A1 (MegaLoc + PE-core, chain decoding; `hpc/v5m_burst.sbatch`); only seen rows differ from v4m. File on burst `rebuild/mlpe_v5m/sub_v5m.csv`, not in `output/sub/` | **0.92012** (best; +0.0036 over v4m, holdout est-LB +0.0023) |
+| cand_A (diagnostic) | v4m with v4a's path points on the 6,470 seen non-exact rows; `output/sub/sub_cand_A_v4m_ends_v4a_path.csv`, md5 cf259055… | 0.91330 (path points worth +0.0032) |
+| cand_B (diagnostic) | v4m with the stacker undone on 1,973 test-only clips with aff1 < 0.75; `output/sub/sub_cand_B_v4m_stack_revert_aff075.csv`, md5 c4c4f752… | 0.91620 (stacker worth +0.0003 there) |
 | v4e_seen_v4a_unseen (diagnostic) | v4e seen rows (path_audio), 638 exact rows + unseen rows as v4a; `output/sub/sub_v4e_seen_v4a_unseen.csv`, md5 64fabe53… | 0.90783 (path_audio step +0.0016; expected +0.006) |
 | v4h_seen_v4a_unseen (diagnostic) | v4h seen rows (+ end stacker), unseen as v4a; `output/sub/sub_v4h_seen_v4a_unseen.csv`, md5 ff106835… | 0.91157 (stacker step +0.0037; expected +0.0064) |
 | v4m_seen_v4a_unseen (diagnostic) | v4m seen rows (+ RATE, seam fix, anchors), unseen as v4a; `output/sub/sub_v4m_seen_v4a_unseen.csv`, md5 cf6ab1f0… | 0.91251 (+0.0009 as expected; unseen chain = 0.91649 − 0.91251 = +0.0040, expected +0.0035) |
@@ -366,6 +369,18 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - **Diagnostic subs built from this** (`work/lb_attr/syn/build.py`, both 10,440 rows, no NaN, same columns/order as v4m):
   - A `output/sub/sub_cand_A_v4m_ends_v4a_path.csv` (md5 cf2590558d7626a42f3e808d26129085): v4m with x1..y6 of the 6,470 seen non-exact rows from v4a. Expected 0.9131 (0.9100–0.9160). ≥ 0.915 → the path-point step is worthless on test-only laps; ≤ 0.911 → path points are fine and the shortfall is in the ends.
   - B `output/sub/sub_cand_B_v4m_stack_revert_aff075.csv` (md5 c4c4f752d567794dffb83bf0f3f96c7e): v4m with the 1,973 non-exact, non-anchored seen clips with mean aff1 < 0.75 reverted to the pre-stack rows (`sub_v4r_pa.csv`). Expected 0.9155 (0.9140–0.9190). ≥ 0.9165 → stacker covariate shift confirmed; then try threshold 0.78 or a continuous gate a = clip((aff1 − 0.65)/0.15, 0, 1).
+- **Public LB of A, B and v5m (2026-12-01):**
+
+  | file | changes vs v4m | expected | public LB | Δ vs v4m |
+  |---|---|---|---|---|
+  | cand_A | v4a path points on 6,470 seen rows | 0.9131 | **0.91330** | −0.0032 |
+  | cand_B | stacker undone on 1,973 low-aff1 test-only clips | 0.9155 | **0.91620** | −0.0003 |
+  | v5m (Somaditya) | fused A1 under the v4m recipe, seen rows only | holdout +0.0023 | **0.92012** | **+0.0036** |
+
+  - A: v4m's audio-shaped path points are worth +0.0032 on LB, about 52 % of their holdout share (≈ +0.0062). The ends (v4e refit + stacker + RATE/seam/anchors) carry the other +0.0030 of the +0.0062 seen gain, about 55 % of theirs. Neither half is broken; both transfer at about half. Keep the path points.
+  - B: on the 1,973 low-aff1 clips the stacker is worth ≈ +0.0003 (a uniform gain would be ≈ +0.0011). Weaker there, not harmful; the difference is at clip-noise level (0.0003–0.0005). The continuous aff1 gate is not worth building (best case ≈ +0.0003).
+  - v5m: the A1 swap realised ≥ 100 % of its holdout estimate (+0.0036 vs +0.0023), while every audio- or alignment-driven seen step realised ~50 %. Better A1 on test-only laps is the lever that transfers; seen-step gates should be discounted to about half.
+  - From here on, seen-row experiments must be built on v5m, not v4m. The fix candidates in `work/lb_fix/` (abn, aff, w) are built on v4m; any that pass review are LB diagnostics only (paired against v4m 0.91649), to be ported to v5m if positive.
 
 ## Running now (claims, so we don't duplicate)
 
