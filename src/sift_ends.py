@@ -10,12 +10,17 @@ Roles and priors (pre-stack path_audio RATE=1 rows):
   test : preds/sub/sub_v4r_pa.csv          (seen circuits only); refs = any train lap
 
 Usage: sift_ends.py SHARD NSHARD [NPROC]   -> work/sift_ends/shard_XXX.csv
+
+Env SIFT_PRIOR=v5m centres the search on the new-A1 pre-stack rows (preds/a1_mlpe/v5m_*_v4e*, from output/a1_mlpe on
+main) and writes work/sift_ends_v5m/. Env SIFT_ONLY=<csv with role,clip_id,end> restricts the task list (patch runs for
+ends whose centre moved).
 """
 import os, sys, glob, time, numpy as np, pandas as pd, cv2
 from multiprocessing import Pool
 
 R = "/scratch/pa2753/f1"; D = f"{R}/data"
-OUT = f"{R}/work/sift_ends"
+PRIOR = os.environ.get("SIFT_PRIOR", "v4r")
+OUT = f"{R}/work/sift_ends" + ("" if PRIOR == "v4r" else f"_{PRIOR}")
 W, NLAP, Y0, Y1, MAXF, MIN_INL = 30.0, 5, 0.07, 0.47, 120, 15
 
 tr = pd.read_csv(f"{D}/train.csv").set_index("clip_id")
@@ -24,9 +29,10 @@ L = {}
 for f in glob.glob(f"{D}/tracks/*.csv"):
     m = pd.read_csv(f); xy = m[["x_m", "y_m"]].to_numpy()
     L[m.track.iloc[0]] = np.linalg.norm(np.diff(np.r_[xy, xy[:1]], axis=0), axis=1).sum()
-PRI = {"oof": pd.read_csv(f"{R}/preds/end_stack/oof_rows_v4r.csv").set_index("clip_id"),
-       "ho": pd.read_csv(f"{R}/preds/end_stack/ho_rows_v4r1.csv").set_index("clip_id"),
-       "test": pd.read_csv(f"{R}/preds/sub/sub_v4r_pa.csv").set_index("clip_id")}
+PF = {"v4r": ("preds/end_stack/oof_rows_v4r.csv", "preds/end_stack/ho_rows_v4r1.csv", "preds/sub/sub_v4r_pa.csv"),
+      "v5m": ("preds/a1_mlpe/v5m_oof_rows_v4e.csv", "preds/a1_mlpe/v5m_ho_rows_v4e.csv",
+              "preds/a1_mlpe/v5m_sub_v4e_pathaudio_ends.csv")}[PRIOR]
+PRI = {k: pd.read_csv(f"{R}/{f}").set_index("clip_id") for k, f in zip(("oof", "ho", "test"), PF)}
 PRI["test"] = PRI["test"][PRI["test"].track.isin(tr.track.unique())]
 tel = pd.read_csv(f"{D}/train_telemetry.csv", usecols=["clip_id", "track_fraction"])
 FR = {c: g.to_numpy() for c, g in tel.groupby("clip_id").track_fraction}
@@ -132,6 +138,9 @@ def tasks():
         for c in sorted(PRI[role].index):
             if role != "test" and c not in FR: continue
             T += [(role, c, False), (role, c, True)]
+    if os.environ.get("SIFT_ONLY"):
+        keep = set(pd.read_csv(os.environ["SIFT_ONLY"]).apply(lambda r: (r.role, r.clip_id, r.end == "end"), axis=1))
+        T = [t for t in T if t in keep]
     return T
 
 
