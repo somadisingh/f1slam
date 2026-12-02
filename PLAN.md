@@ -14,8 +14,8 @@ joint phase. Provenance tags: **[measured]** our runs, **[lit]** a cited paper i
 
 ## 0. Where we are and who owns what (updated 2026-12-02; supersedes the ownership lines in §4–§6)
 
-**Score.** Public LB best **0.91649** (v4m, Track B, 2026-12-01; expected ≈ 0.924, shortfall under study in
-`docs/trackB_log.md` §24). Kaggle closes **9 Dec 2026 23:59**; report + code ZIP due **16 Dec**.
+**Score.** Public LB best **0.92012** (v5m = v4m recipe on the fused A1, 2026-12-02; +0.0036 over v4m 0.91649, which
+was expected at ≈ 0.924; that shortfall sits in the audio-heavy seen steps, `docs/trackB_log.md` §24). Kaggle closes **9 Dec 2026 23:59**; report + code ZIP due **16 Dec**.
 
 **What actually got built vs this plan.** The plan's B2 (speed model, with audio), B4 (test-only circuits by
 geometry) and X1/S2 (label copy from shared footage) were done and carry most of the score. Most later gains came from
@@ -46,10 +46,11 @@ OOF 0.9269 vs 0.9226) run through Track B's seen pipeline:
 | build | seen OOF | seen holdout | est-LB gain (folds / holdout) | file on burst |
 |---|---|---|---|---|
 | v5 = v4j recipe | 0.9389 (v4h 0.9382) | 0.9383 (v4h 0.9352) | +0.0006 / +0.0027 | `rebuild/mlpe/sub_v4j_rebuilt.csv` |
-| v5m = v4m recipe (RATE, seam fix, anchors, v4m's unseen rows) | 0.9390 (v4l 0.9386) | 0.9387 (v4l 0.9360) | +0.0003 / +0.0023 | `rebuild/mlpe_v5m/sub_v5m.csv` |
+| v5m = v4m recipe (RATE, seam fix, anchors, v4m's unseen rows) | 0.9390 (v4l 0.9386) | 0.9387 (v4l 0.9360) | +0.0003 / +0.0023 | `rebuild/mlpe_v5m/sub_v5m.csv` (md5 02abf6e6…), **LB 0.92012 (+0.0036 vs v4m)** |
 
-The stacker absorbs most of the A1 gain (A1 alone led by +0.0043 OOF), so better retrieval alone no longer moves the
-score. Track A gains now have to be ones the stacker cannot reconstruct: Track B log §17 shows within-clip shape is
+On folds and holdout the stacker seemed to absorb most of the A1 gain (A1 alone led by +0.0043 OOF), but the LB
+realised +0.0036, more than either gate predicted: visual gains transfer to test-only laps, audio gains only 25–58 %.
+So A1 upgrades are worth more than their stacked OOF suggests. Track A gains now have to be ones the stacker cannot reconstruct: Track B log §17 shows within-clip shape is
 the bottleneck (perfect shape with our ends: +0.028 s_path ≈ +0.012 LB; perfect ends with our shape: +0).
 
 ---
