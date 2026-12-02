@@ -425,6 +425,27 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   - Self-training on v5m's own rows can't correct v5m's lap-level errors; it mostly re-applies them.
   - Not adopted. v5m stays the selection, and session adaptation of A1 is closed. The file is in `output/sub/sub_v5m_sess.csv`.
 
+## 26. Seen circuits: path shape from other laps' telemetry (Track A, 2026-12-02)
+
+- Idea (Codex review, `docs/codex_review.md`): our six points are map-line lookups. At the six fractions, take the xy of
+  other train laps covering them, similarity-fit each lap's six points onto the map's six points, use the per-point
+  median as the shape (`m6 + w·(median − m6)`). Donors: same track, other folds, one clip per lap, not holdout.
+  `analysis/path_shape_tel.py`, `hpc/path_shape_tel.sbatch` (job 52753, 2.5 min), output `work/shape/shape_tel.csv`.
+- Folds only (13,066 OOF clips, median 59 donors per clip). Track-weighted s_path:
+
+  | fractions | map line | telemetry median, w = 0.25 / 0.5 / 0.75 / 1.0 | lap-bootstrap 95 % at w = 1 |
+  |---|---|---|---|
+  | true | 0.9852 | +0.0013 / +0.0025 / +0.0034 / +0.0038 | [+0.0036, +0.0040] |
+  | predicted (v5m OOF rows) | 0.9380 | +0.0005 / +0.0008 / +0.0010 / +0.0011 | [+0.0009, +0.0013] |
+
+- So the car's line does repeat across laps, but at our fraction errors (~4 m per point) most of the gain is lost:
+  +0.0011 s_path ≈ +0.0005 clip score ≈ +0.0005 LB at full transfer. Below Codex's own bar (+0.004 true / +0.003
+  predicted) and far below the submission gate. Not built.
+- The gain is concentrated: at predicted fractions Spanish +0.0092 s_path (true fractions +0.022), Qatar +0.0026,
+  Chinese / Hungarian +0.0020, United States +0.0018, Belgian +0.0015; 12 tracks ≤ +0.0002. On Spanish the map
+  line looks off the 2025 racing line somewhere (worth a look if anyone touches maps). Keep as an optional add-on to
+  a combined candidate (w = 1, positive on every track), not as a submission of its own.
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: LB-shortfall attribution (§24): stress test + test-side checks (`f1b_la_*`, `work/lb_attr/`); seen audio-fix candidates for test-only laps (`f1b_fx_*`, `work/lb_fix/`: adabn shape, §14 affine inverse, half path_audio weights).
