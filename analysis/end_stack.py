@@ -37,7 +37,10 @@ TEST_ROWS, OUT = (sys.argv[6], sys.argv[7]) if len(sys.argv) > 7 else (None, Non
 AS = [float(a) for a in os.environ.get("A", "0.5:0.75:1.0").split(":")]
 AUD = os.environ.get("AUD", "0") == "1"
 BEST_A = float(os.environ.get("BEST_A", "0.75"))
-PATH_TARGET_DT = float(os.environ.get("PATH_TARGET_DT", "0"))  # path-head training targets at q * (duration_s + dt)
+PATH_TARGET_DT = float(os.environ.get("PATH_TARGET_DT", "0"))
+# SPAN_MODE (Codex review section 3): 0 = separate start / end residual models (v5m); 1 = end shift = start shift +
+# a direct signed span-residual model (span error = end error - start error); 2 = mean of the two end shifts
+SPAN_MODE = int(os.environ.get("SPAN_MODE", "0"))  # path-head training targets at q * (duration_s + dt)
 FIT = os.environ.get("FIT", "1") == "1"  # audio-line residual features
 PATH = os.environ.get("PATH_STACK", "0") == "1"  # also correct the six path points (along-track signed errors)
 ALIGN = os.environ.get("ALIGN")  # src/frame_align.py output dir: alignment deltas become features
@@ -367,6 +370,22 @@ for k in np.unique(fold):
     trn, tst = (fold != k) & ok, fold == k
     ps[tst] = model().fit(F[trn], ys[trn]).predict(F[tst])
     pe[tst] = model().fit(F[trn], ye[trn]).predict(F[tst])
+yd = np.clip(ee - es, -25, 25)  # signed span error (m)
+
+
+def span_end(ps_, pe_, pd_):
+    return pe_ if SPAN_MODE == 0 else ps_ + pd_ if SPAN_MODE == 1 else 0.5 * (pe_ + ps_ + pd_)
+
+
+if SPAN_MODE:
+    pdd = np.zeros(len(oof))
+    for k in np.unique(fold):
+        trn, tst = (fold != k) & ok, fold == k
+        pdd[tst] = model().fit(F[trn], yd[trn]).predict(F[tst])
+    print(f"SPAN_MODE {SPAN_MODE}: OOF span pred corr {np.corrcoef(pdd[ok], (ee - es)[ok])[0, 1]:.3f}; implied by "
+          f"separate models {np.corrcoef((pe - ps)[ok], (ee - es)[ok])[0, 1]:.3f}", flush=True)
+    pe = span_end(ps, pe, pdd)
+    md_ = model().fit(F[ok], yd[ok])
 print(f"OOF pred corr: start {np.corrcoef(ps[ok], es[ok])[0, 1]:.3f}  end {np.corrcoef(pe[ok], ee[ok])[0, 1]:.3f}", flush=True)
 pp = mp_ = None
 if PATH:
@@ -392,7 +411,10 @@ if NOISE[0] > 0 or NOISE[1] > 0:  # test-like audio: speeds x (1 + e_lap)(1 + e_
     sph = {c: v * (1 + el.get(lp.get(c), 0)) * (1 + rng.normal(0, NOISE[1])) for c, v in sph.items()}
     print(f"holdout audio noise lap {NOISE[0]} clip {NOISE[1]}", flush=True)
 Fh = add_align(feats(ho, sph, dur), ho, "ho")[F.columns]
-report("holdout", ho, ms_.predict(Fh), me_.predict(Fh), true_paths(ho.index), tr,
+psh, peh = ms_.predict(Fh), me_.predict(Fh)
+if SPAN_MODE:
+    peh = span_end(psh, peh, md_.predict(Fh))
+report("holdout", ho, psh, peh, true_paths(ho.index), tr,
        mp_.predict(pfeats(Fh, ho)) if PATH else None)
 
 if TEST_ROWS:
@@ -403,7 +425,10 @@ if TEST_ROWS:
     dte = {c: (len(v) - 1) * 0.02 for c, v in spt.items()}  # no test.csv: duration from the 50 Hz audio speed length (train: len - 1 = 50 x duration)
     te = te[te.index.isin(list(dte))]
     Ft = add_align(feats(te, spt, dte), te, "test")[F.columns]
-    new = apply(te, ms_.predict(Ft), me_.predict(Ft), BEST_A)
+    pst, pet = ms_.predict(Ft), me_.predict(Ft)
+    if SPAN_MODE:
+        pet = span_end(pst, pet, md_.predict(Ft))
+    new = apply(te, pst, pet, BEST_A)
     if PATH:
         new = apply_path(new, mp_.predict(pfeats(Ft, te)), BEST_A)
     sub.loc[new.index, ["fraction_start", "fraction_end"] + COLS] = new[["fraction_start", "fraction_end"] + COLS]

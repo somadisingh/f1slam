@@ -446,6 +446,49 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   line looks off the 2025 racing line somewhere (worth a look if anyone touches maps). Keep as an optional add-on to
   a combined candidate (w = 1, positive on every track), not as a submission of its own.
 
+## 27. Seen circuits: lap-vote A1, direct span target, end refit off (Track A, 2026-12-02)
+
+Three follow-ups from the Codex review (`docs/codex_review.md`), all on the v5m inputs, all opt-in flags (defaults
+unchanged). None submitted.
+
+**Lap-vote A1 (idea 2).** The kNN keeps the top 64 frames; several can come from one reference lap.
+- `analysis/knn_lapid.py` recovers each neighbour's lap from its stored (track, fraction): 90.5 % resolve to one lap,
+  9.5 % are ambiguous (the same float32 fraction on several laps; left unmerged). Output `work/lapvote/a1_knn_emb_lap.npz`.
+- Repeated votes are common: on OOF frames the top-1 neighbour's own lap holds 4 of the 64 slots (p90 8) and 26 % of
+  its track's softmax weight (p90 56 %). A 25 m merge removes 22 of 64 neighbours per frame.
+- `a1_hmm.py` / `chain_a1.py` `LAPDEDUP=1 LAPBIN=<m>` (env `A1_LAPFILE`): within one (frame, lap, LAPBIN bin) only the
+  max-weight neighbour votes. Job 52778, OOF paired against `preds/A1_mlpe_r2` / `A1_mlpe_chain_pp`
+  (`analysis/lapvote_compare.py`, track-weighted, lap bootstrap):
+
+| LAPBIN | HMM | chain (pp) |
+|---|---|---|
+| 10 m | +0.0001 [+0.0000, +0.0002] | +0.0002 [+0.0001, +0.0003] |
+| 25 m | +0.0002 [+0.0001, +0.0004] | +0.0003 [+0.0001, +0.0004] |
+| 100 m | +0.0003 [+0.0001, +0.0005] | +0.0002 [+0.0000, +0.0005] |
+
+  No track flips (track acc 1.0 both). Real but far below Codex's +0.002 pass rule, and the stacker usually absorbs
+  part of an A1 gain. **No-go**; not worth the 180-task alignment rebuild. Not tried: a wider list (K > 64, GPU kNN
+  rerun) to refill the slots the merge frees.
+
+**Direct span target (review section 3).** `end_stack.py SPAN_MODE=1`: end shift = start shift + a direct model of
+the signed span error; `SPAN_MODE=2`: mean of that and the separate end model. Job 52782 (`hpc/ends_ab.sbatch`), same
+inputs and `PATH_TARGET_DT=0.02` as v5m, so v5m's stacker run (job 52734 task 0) is the paired baseline.
+- Span-error prediction corr 0.586 direct vs 0.563 implied by the two separate models.
+- SPAN_MODE=1: OOF 0.9389 → 0.9393 (paired +0.0004 [+0.0003, +0.0005], all 5 folds +0.0002…+0.0004), holdout
+  0.9386 → 0.9392; e_span median 4.79 → 4.70 m. SPAN_MODE=2: OOF +0.0003 [+0.0002, +0.0003], holdout 0.9390.
+- Test-side pairs (`analysis/sess_testside.py`, audio-free, 3,371 test-only pairs): SPAN_MODE=1 +0.031 m
+  [+0.013, +0.048] (slightly worse), SPAN_MODE=2 −0.002 m [−0.011, +0.007].
+- Below the gate. Keep SPAN_MODE=2 as an optional add-on to a combined candidate.
+
+**End refit off (review section 3; §24 found v4e's end refit worsens test-only end boundaries by 1.41 m).**
+path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the v5m stacker and rebuild.
+- Pre-stack OOF 0.9333 → 0.9327, but after the stacker OOF 0.9389 → 0.9389 and holdout 0.9386 → 0.9383: the stacker
+  recovers what the refit gave on folds.
+- Test-side pairs: −0.103 m [−0.144, −0.063] (better; pairs better 35.7 %, worse 28.8 %).
+- Folds cannot see the test-only effect, so only an LB A/B can decide. Candidate on burst:
+  `rebuild/endsab_wf0/sub_v5m.csv` (md5 d9760551…, 10,440 rows; unseen rows identical to v5m; 6,470 seen rows moved, path points median 0.7 m).
+  Caveat: §25's test-side improvement did not show on the LB (−0.0003).
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: LB-shortfall attribution (§24): stress test + test-side checks (`f1b_la_*`, `work/lb_attr/`); seen audio-fix candidates for test-only laps (`f1b_fx_*`, `work/lb_fix/`: adabn shape, §14 affine inverse, half path_audio weights).
@@ -461,6 +504,10 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   - OOF and holdout A1 stay unchanged. The gate is the test-side pair and anchor check from §24, then an LB A/B against v5m.
   - Not touching: audio (speed model, audio_adapt, AdaBN, affine), the SIFT/LightGlue end features, the unseen circuits (`drive_refine.py`, `pseudo_refine.py`), or the stacker.
   - If adopted, the pre-stack test rows change. Any SIFT test search centres would then need to be rebuilt from the new `v5m_sub_v4e_pathaudio_ends.csv`.
+- **Track A (Somaditya), claimed 2026-12-02: Codex review follow-ups (docs/codex_review.md).**
+  - Done, §27. Lap-vote A1 (mine): no-go (+0.0002…+0.0004 OOF).
+  - Two read-only A/Bs in your area, opt-in flags only (defaults unchanged, v5m reproduces): direct span residual in the stacker (`end_stack.py SPAN_MODE=1/2`) and path_audio with the end refit off (`WF=0`). Job 52782, outputs in `rebuild/endsab_*` on burst. Results in §27: span +0.0004 OOF (below gate); end refit off is fold-neutral but better on test-side pairs (LB A/B candidate, needs your OK). Nothing submitted.
+  - Not touching: unseen circuits, the unseen stacker, audio, SIFT/LightGlue end features, LB attribution.
 
 ## Next
 
