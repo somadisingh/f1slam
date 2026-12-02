@@ -488,6 +488,8 @@ path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the
 - Folds cannot see the test-only effect, so only an LB A/B can decide. Candidate on burst:
   `rebuild/endsab_wf0/sub_v5m.csv` (md5 d9760551…, 10,440 rows; unseen rows identical to v5m; 6,470 seen rows moved, path points median 0.7 m).
   Caveat: §25's test-side improvement did not show on the LB (−0.0003).
+- **LB A/B (2026-12-02): 0.91991 vs v5m 0.92012 (−0.0002).** Not adopted; the end refit stays. Second time a
+  test-side pair gain did not transfer to the LB (§25 −0.0003), so that check is not a usable gate on its own.
 
 ## 28. Seen circuits: local-feature re-ranking of A1 candidates (Track A, 2026-12-02)
 
@@ -529,7 +531,7 @@ path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the
   - If adopted, the pre-stack test rows change. Any SIFT test search centres would then need to be rebuilt from the new `v5m_sub_v4e_pathaudio_ends.csv`.
 - **Track A (Somaditya), claimed 2026-12-02: Codex review follow-ups (docs/codex_review.md).**
   - Done, §27. Lap-vote A1 (mine): no-go (+0.0002…+0.0004 OOF).
-  - Two read-only A/Bs in your area, opt-in flags only (defaults unchanged, v5m reproduces): direct span residual in the stacker (`end_stack.py SPAN_MODE=1/2`) and path_audio with the end refit off (`WF=0`). Job 52782, outputs in `rebuild/endsab_*` on burst. Results in §27: span +0.0004 OOF (below gate); end refit off is fold-neutral but better on test-side pairs (LB A/B candidate, needs your OK). Nothing submitted.
+  - Two read-only A/Bs in your area, opt-in flags only (defaults unchanged, v5m reproduces): direct span residual in the stacker (`end_stack.py SPAN_MODE=1/2`) and path_audio with the end refit off (`WF=0`). Job 52782, outputs in `rebuild/endsab_*` on burst. Results in §27: span +0.0004 OOF (below gate); end refit off is fold-neutral but better on test-side pairs; LB 0.91991 (−0.0002 vs v5m), not adopted.
   - Done, §28. Local-feature re-ranking of A1 candidates (mine): no-go (+0.0004, CI includes 0, on 600 OOF clips).
   - Not touching: unseen circuits, the unseen stacker, audio, SIFT/LightGlue end features, LB attribution.
 
