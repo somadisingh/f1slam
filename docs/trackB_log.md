@@ -351,6 +351,21 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
   The whole 0.0075 shortfall sits in the two audio-heavy seen steps: path_audio about −0.0047, stacker about −0.0027. The unseen chain (sim-gated) transferred in full. This matches the v4b lesson: holdout laps have train-like audio, test-only laps don't (§14), so seen gates that use audio shape or audio distance are over-optimistic.
 - Fix candidates for seen clips on test-only laps: (a) the §14 affine inverse on raw test audio; (b) AdaBN audio (BatchNorm statistics re-estimated on test audio, no labels; `f1slam-b7`, file not on Torch yet); (c) smaller path_audio W/WF there. **Not** the fine-tuned `preds/audio_adapt/test_speed.npz` ("ft"): it is fine-tuned on seen test clips with v4h spans as labels (`src/audio_adapt.py` docstring; `work/audio_adapt/labels.csv`), so on seen clips it echoes v4h and is circular as a stacker input. It stays fine for the unseen rows (no unseen-track labels).
+- **Attribution of the 0.0075 (2026-12-01, `work/lb_attr/`, stress probe + test-side probe + synthesis):**
+  - Bookkeeping, about −0.0021: the "+0.0145 seen" expectation was a folds figure; the holdout figure for the seen chain is +0.0124 est-LB.
+  - Exact-footage dilution, about −0.0010: 638 of 7,108 seen test rows are copied labels and no step moves them (holdout has none). Gain-weighted keep factor 0.9155, so the diluted seen expectation is ≈ +0.0114–0.0120, not +0.0145.
+  - Real seen shortfall, about −0.0055: path_audio −0.003…−0.004, stacker −0.0025. Clip-sampling noise on a seen delta is only 0.0002–0.0005.
+  - Unseen chain: ≈ 75 % realised against the sum of the docs' own step estimates (≥ +0.0049), not 115 %. Up to −0.0014 of the gap may be unseen.
+  - Audio *scale* has ≈ 0 effect on path_audio and the stacker: their profiles are normalised to the clip's own cumulative distance (identical holdout scores at lap sd 0, 0.03, 0.045). It does explain v4b (which reads audio distance).
+  - Audio *shape* is noisier on test-only laps (A1 residual sd to the audio profile 2.27 m vs 1.44 m holdout). Matching shape noise on holdout costs the seen chain −0.0008…−0.0024; it explains about half of the path_audio gap.
+  - **Test-only laps are out of distribution for frame_align too:** median aff1 0.792 vs 0.912 OOF / 0.911 holdout; 18.6 % below 0.7 (0.8 % OOF, 0.2 % holdout); lower on all 20 tracks. Alignment-implied span delta −3.5 m vs −1.6 m holdout. The stacker moves test-only spans by −1.67 m on average vs +0.02 m on holdout (16/20 tracks negative). Holdout has only 19 clips below aff1 0.75 (stack −0.0129/clip there, weak); test-only has 1,973.
+  - Test-side pairs (exact-footage test↔test overlaps, audio-free): every step improves along-track consistency by about the holdout amount, except v4e's end refit, which worsens test-only end boundaries by +1.41 m [+1.12, +1.69] vs +0.22 m on holdout (≈ −0.001…−0.0026 LB).
+  - About −0.002…−0.003 is left unexplained (A1 weaker on test-only laps, lateral error, lap-common-mode errors pairs can't see).
+  - Working hypothesis: holdout is lap-held-out, but test-only laps behave like unseen sessions (visual, acoustic and probably A1). There is no session ID in the data, so a session-held-out gate can't be built directly.
+  - Not recommended: AdaBN audio (log-ratio sd vs span 0.117 vs raw 0.085; moves correct train-touching laps 0.998 → 0.948); shrinking seen rows toward v4a (≤ +0.0006).
+- **Diagnostic subs built from this** (`work/lb_attr/syn/build.py`, both 10,440 rows, no NaN, same columns/order as v4m):
+  - A `output/sub/sub_cand_A_v4m_ends_v4a_path.csv` (md5 cf2590558d7626a42f3e808d26129085): v4m with x1..y6 of the 6,470 seen non-exact rows from v4a. Expected 0.9131 (0.9100–0.9160). ≥ 0.915 → the path-point step is worthless on test-only laps; ≤ 0.911 → path points are fine and the shortfall is in the ends.
+  - B `output/sub/sub_cand_B_v4m_stack_revert_aff075.csv` (md5 c4c4f752d567794dffb83bf0f3f96c7e): v4m with the 1,973 non-exact, non-anchored seen clips with mean aff1 < 0.75 reverted to the pre-stack rows (`sub_v4r_pa.csv`). Expected 0.9155 (0.9140–0.9190). ≥ 0.9165 → stacker covariate shift confirmed; then try threshold 0.78 or a continuous gate a = clip((aff1 − 0.65)/0.15, 0, 1).
 
 ## Running now (claims, so we don't duplicate)
 
