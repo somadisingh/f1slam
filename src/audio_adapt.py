@@ -5,11 +5,12 @@ shrinks toward the mean speed (aud = 0.934 ref + 4.4 m/s, vs 0.985 ref + 0.6 on 
   adabn  re-estimate BatchNorm statistics on test audio (no labels)
   ft     fine-tune from the final models with the train telemetry loss plus a clip-distance loss on seen-circuit test
          clips, label = current best seen span (v4h): |log(0.995 * sum v dt / span)|; BN statistics stay frozen.
-Usage: python -u -I src/audio_adapt.py <data> <audio_dir> <folds.csv> <base_model_dir> <labels.csv> <out> val|final
+Usage: python -u -I src/audio_adapt.py <data> <audio_dir> <folds.csv> <base_model_dir> <labels.csv> <out> val|final|adabn
 labels.csv: clip_id, track, span (m), only (1 = clip's lap never seen in train: the evaluation set).
 val:   leave-track-group-out over the 7 LOCO groups on `only` clips (seed 0). Prints |aud - span| for raw / adabn / ft.
 final: 3 seeds on all labels; writes <out>/test_speed.npz (holdout + test, same keys as preds/audio_speed) for ft and
        <out>/adabn/test_speed.npz.
+adabn: as final but BN re-estimation only (labels.csv used only to pick the test-only clips); writes <out>/adabn/.
 """
 import copy
 import sys
@@ -249,9 +250,11 @@ else:
         b = load(s)
         ab = adabn(b, np.concatenate([lab.i.to_numpy()[lab.only.to_numpy() == 1], te[::3]]), rng)
         ms_ab.append(ab)
+        if MODE == "adabn":  # BN re-estimation only, no fine-tuning (no label values used)
+            continue
         ms_ft.append(finetune(b if "ab" not in MODE else ab, np.arange(len(lab)), rng))
         torch.save(ms_ft[-1].state_dict(), OUT / f"audio_adapt_s{s}.pt")
-    for tag, ms in [("", ms_ft), ("adabn", ms_ab)]:
+    for tag, ms in ([("adabn", ms_ab)] if MODE == "adabn" else [("", ms_ft), ("adabn", ms_ab)]):
         d = OUT / tag
         d.mkdir(exist_ok=True)
         sp = dist(ms, allte)

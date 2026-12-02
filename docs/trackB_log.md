@@ -21,7 +21,9 @@ Running notes on Track B work so both of us can see what's live. Newest first. L
 | v4k0 (built, fallback) | v4k without the stacker (lag fix + fine-tuned audio only); `output/sub/sub_v4k0_ftlag.csv`, md5 02d77294… | unseen sim 0.8981 / 0.8992 (lag fix alone +0.0123 over the unfixed refine) → expected ≈ 0.922 |
 | v4l (built; superseded by v4m) | seen: path_audio with `RATE=1` (audio distance → track fraction through a learned per-location rate, §18) + the v4h stacker. Unseen: per-circuit yaw lags (dutch 0.15 / miami 0.21 / são paulo 0.30 s, `f1slam-b7`'s apex statistic, §19) + fine-tuned audio + unseen stacker a = 0.5. Plus the lap-seam fix (§20); `output/sub/sub_v4l_rate_lagc_seam.csv`, md5 4084128f… | seen: folds 0.9386 vs v4h 0.9382, holdout 0.9360 vs 0.9352. Unseen sim 0.9052 / 0.9056 vs v4k 0.9041 / 0.9055. Seam fix: crossing rows 0.73 → 0.95 (OOF), 0.82 → 0.97 (holdout). Each piece is small and positive → expected LB ≈ 0.924 |
 | **v4m (submitted)** | v4l + `f1slam-b7`'s partial train-footage anchors on 514 seen test rows (start/end blended with the anchor-implied start/end, `REL=0.02 SB=3`, path points moved along the map with the new ends, §21); `output/sub/sub_v4m_anchor.csv`, md5 47725776… | **0.91649** (best; +0.0102 over v4a, but 0.0075 under the ≈ 0.924 expected, §24) |
-| v4m_seen_v4a_unseen (built, diagnostic) | v4m seen rows + v4a's 3,332 unseen rows (as scored in v4a, incl. its 6 lap-seam crossings); isolates the unseen chain v4a → v4m; `output/sub/sub_v4m_seen_v4a_unseen.csv`, md5 cf6ab1f0… | expected = 0.91649 − unseen gain (sim says ≈ +0.0035 → ≈ 0.913) |
+| v4e_seen_v4a_unseen (diagnostic) | v4e seen rows (path_audio), 638 exact rows + unseen rows as v4a; `output/sub/sub_v4e_seen_v4a_unseen.csv`, md5 64fabe53… | 0.90783 (path_audio step +0.0016; expected +0.006) |
+| v4h_seen_v4a_unseen (diagnostic) | v4h seen rows (+ end stacker), unseen as v4a; `output/sub/sub_v4h_seen_v4a_unseen.csv`, md5 ff106835… | 0.91157 (stacker step +0.0037; expected +0.0064) |
+| v4m_seen_v4a_unseen (diagnostic) | v4m seen rows (+ RATE, seam fix, anchors), unseen as v4a; `output/sub/sub_v4m_seen_v4a_unseen.csv`, md5 cf6ab1f0… | 0.91251 (+0.0009 as expected; unseen chain = 0.91649 − 0.91251 = +0.0040, expected +0.0035) |
 
 Goal: 0.92 public.
 
@@ -337,11 +339,23 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - Running: shifted-audio holdout stress test (perturbation calibrated so v4b's LB loss is reproduced) + test-side checks with audio-free references (anchors on train-touching laps, exact-footage test-test pairs on test-only laps). Work in `work/lb_attr/`.
 - Built `sub_v4m_seen_v4a_unseen.csv` (md5 cf6ab1f0…): its LB minus 0.91649 is the unseen chain's real contribution.
 - Bracket for public LB (unseen rows fixed at v4a's in all three, so each difference is one seen step): `sub_v4e_seen_v4a_unseen.csv` (64fabe53…, path_audio; 638 exact rows reset to v4a values, 633 of them had been moved by v4e), `sub_v4h_seen_v4a_unseen.csv` (ff106835…, + stacker), `sub_v4m_seen_v4a_unseen.csv` (cf6ab1f0…, + RATE, seam, anchors). Expected by the gates: ≈ 0.9125 / 0.919 / 0.920. v4e and v4h seen rows still have 4 lap-seam crossings (fixed from v4l on); all three keep v4a's 6 unseen crossings.
+- **Public LB of the bracket (2026-12-01):**
+
+  | step | expected (gates) | public LB Δ | realised |
+  |---|---|---|---|
+  | v4a | – | 0.90625 | – |
+  | + v4e path_audio (seen) | +0.0059 … +0.0069 | **+0.0016** (0.90783) | ~25 % |
+  | + v4h end stacker (seen) | +0.0064 | **+0.0037** (0.91157) | ~58 % |
+  | + RATE, seam fix, anchors (seen) | ≈ +0.001 | +0.0009 (0.91251) | ~100 % |
+  | + unseen chain v4a → v4m | ≈ +0.0035 | +0.0040 (0.91649) | ~115 % |
+
+  The whole 0.0075 shortfall sits in the two audio-heavy seen steps: path_audio about −0.0047, stacker about −0.0027. The unseen chain (sim-gated) transferred in full. This matches the v4b lesson: holdout laps have train-like audio, test-only laps don't (§14), so seen gates that use audio shape or audio distance are over-optimistic.
+- Fix candidates for seen clips on test-only laps: (a) the §14 affine inverse on raw test audio; (b) AdaBN audio (BatchNorm statistics re-estimated on test audio, no labels; `f1slam-b7`, file not on Torch yet); (c) smaller path_audio W/WF there. **Not** the fine-tuned `preds/audio_adapt/test_speed.npz` ("ft"): it is fine-tuned on seen test clips with v4h spans as labels (`src/audio_adapt.py` docstring; `work/audio_adapt/labels.csv`), so on seen clips it echoes v4h and is circular as a stacker input. It stays fine for the unseen rows (no unseen-track labels).
 
 ## Running now (claims, so we don't duplicate)
 
-- Mine: LB-shortfall attribution (§24): stress test + test-side checks, Slurm jobs `f1b_la_*`, `work/lb_attr/`.
-- `f1slam-b7` (other session): DISK + LightGlue placement of seen clip ends against other laps' frames (jobs `f1x_lg*`, on burst and Torch; its own `work/` files). An earlier SIFT probe gave end error 2.8 m vs 3.7 m prior below 40 m/s, and no gain above. Its xy-target audio check is done (§23, no gain). Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
+- Mine: LB-shortfall attribution (§24): stress test + test-side checks (`f1b_la_*`, `work/lb_attr/`); seen audio-fix candidates for test-only laps (`f1b_fx_*`, `work/lb_fix/`: adabn shape, §14 affine inverse, half path_audio weights).
+- `f1slam-b7` (other session): SIFT end features in production (CPU). Gate passed against the stacked holdout prior (`work/lb_attr/testside/ho_stack_v4r.csv`, 117 ends), median |err| stacked → 0.5 blend: ≤ 40 m/s 2.84 → 2.05 m; 40–65 m/s 4.21 → 4.56 (worse); 65+ m/s 5.45 → 4.54; overall 3.89 → 3.79. LightGlue gives nothing below 40 m/s. Search is centred ±30 m on the stacker's pre-stack rows: `oof_rows_v4r.csv` (OOF), `ho_rows_v4r1.csv` (holdout), `preds/sub/sub_v4r_pa.csv` (test, md5 07efc580…). Reference exclusions: OOF queries skip the same (track, group_id) and all holdout laps; holdout queries skip holdout laps; test queries use every train clip. Output per clip end: (sift_frac, n_inl, ok). Next: added as stacker features → gate on folds and holdout → LB A/B against v4m.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
