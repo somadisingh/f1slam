@@ -30,6 +30,30 @@ your top findings. Final report at most ~1,800 words.
   18.5 % below 0.70 vs 0.8 %). Re-weighting OOF by aff1 predicts ≈ 0.916 on them vs 0.939 OOF, which explains most of
   the gate→LB gap. Audio/alignment-driven steps realised only 25–58 % on LB; the visual A1 swap ≥ 100 %.
 
+## 2b. Already covered: do NOT redo this
+
+We ran a five-stream literature survey before building (`output/research/A–E`, ~3,800 lines) and many experiments
+since. **Do not re-survey literature or re-propose any item below** unless you can point to a concrete flaw in how we
+did it (file:line or a logged number). New ideas, or a specific fix to how we did one of these, are what we want.
+
+- Survey conclusions already adopted: retrieval over pose regression; off-the-shelf VPR descriptors (MegaLoc, BoQ,
+  DINOv2/AnyLoc); sequence decoding on the 1-D lap (HMM / SeqSLAM-style); classify fraction rather than regress;
+  motion used as metric speed + yaw rate, not full SLAM; map matching of yaw/heading for the unseen circuits;
+  open-set by max-score + geometry; train-footage overlap groups and exact-footage label copying; metric-aware
+  decoding (an explicit Bayes decoder was no better than argmax); no clip crosses the lap line.
+- Localiser (Track A): MegaLoc PCA-512 + PE-core fused A1, kNN K=64, HMM REFINE=2, chain decoding. A third backbone
+  in the fusion scored worse on the pilot (0.9083 vs 0.9110). Test-session self-training of A1 (§25): LB −0.0003.
+- Seen refinements already in v5m: audio-shaped path points (path_audio), start/end refit, RATE, frame alignment at
+  1/2/4 s windows, HGB end + path stacker, seam fix, 638 exact rows, partial-footage anchors.
+- Dead or negative: blending seen span with audio distance (v4b, LB −0.0023); per-clip yaw refinement of start/span
+  (§10); a better audio speed model (oracle telemetry speed ceiling ≤ +0.002, §9); audio target from xy
+  displacement (§23); visual path points via frame_align `QPTS=1` (no fold gain); map-point shift on seen rows;
+  reverting the stacker on low-aff1 test clips (cand_B, LB −0.0003).
+- Unseen chain already built: whole-drive audio matching, pseudo-label drive refinement, test-audio scale fix,
+  per-circuit yaw lags, unseen residual stacker.
+- The low test-only aff1 is already known (trackB_log §24). What is new in `pipeline_scan.md` is the aff1
+  re-weighting estimate and the loss breakdown.
+
 ## 3. Where to look (in order; read selectively)
 
 1. `docs/pipeline_scan.md` (all), `HANDOFF.md` §5–§8 (pipeline steps, LB history, next steps).
