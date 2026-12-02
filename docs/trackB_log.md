@@ -534,11 +534,23 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
 - **QPTS path-point alignment features in the v5m stacker: closed.** Folds 0.9389 → 0.9390 (+0.00008 [−0.00006, +0.00022]), holdout 0.9386 → 0.9385 (−0.00009 [−0.00042, +0.00024]). Same null as v4i on the old A1. No file built (`work/qpts`).
 - **Fix candidates abn / aff / w (v4m-based): all closed, none ported** (review only). Controls reproduce v4m byte for byte; each changes ~6,400 seen only==1 rows by a median ~1 m. abn keeps the AdaBN shape damage (§24); aff's scale part is a no-op for the scale-free pipeline and §14 preferred a global scale over the clip-level inverse affine; w has a measured cost of about −0.0026 est-LB.
 - **Unseen stress-simulation stacker (Codex): closed.** Mixed clean/biased/shrunk sims (`analysis/unseen_stress.py`, `hpc/unseen_stress_{sim,an}.sbatch`) beat the production stacker by +0.0006 track-mean under stress (both seeds, both triples, clean loss nil) against a +0.005 bar; ≈ +0.00006 LB. The stacker cannot read audio bias or shrink from its features.
-- **Shift proxy: not built** (Torch SSH dropped mid-run; the stacker re-run job f1b_proxy finished, outputs in `work/proxy/stack/`). Rerunning.
+- **Shift proxy (Codex "validate incremental gain under shift"): fails, closed.** Per-circuit aff1-band reweighting of paired per-clip deltas to the test-only band mix (exact rows 0, anchored pass-through, K = 10 pooling), on holdout and on OOF (`work/proxy`, independently re-implemented and reproduced to 5 decimals in `work/proxy_verify`). Backtest on 7 public-LB deltas (est-LB):
+
+  | case | LB | plain holdout | proxy holdout | proxy OOF |
+  |---|---|---|---|---|
+  | path_audio v4a→v4e | +0.0016 | +0.0050 | +0.0073 | +0.0107 |
+  | stacker v4e→v4h | +0.0037 | +0.0068 | +0.0037 | +0.0060 |
+  | RATE+seam+anchors (approx) | +0.0009 | +0.0013 | +0.0017 | +0.0009 |
+  | A1 swap v4m→v5m | +0.0036 | +0.0023 | +0.0065 | +0.0009 |
+  | cand_A | −0.0032 | −0.0065 | −0.0060 | −0.0104 |
+  | cand_B | −0.0003 | −0.0000 | +0.0019 | −0.0016 |
+  | v4b | −0.0023 | +0.0030 | +0.0029 | +0.0017 |
+
+  Mean |error|: plain holdout 0.0024, proxy 0.0028 (holdout) / 0.0038 (OOF), against a pass bar of 0.0012. It gets path_audio < stacker wrong, and no aff1 reweighting can see v4b (an audio-scale effect). Cause: 33 % of test-only clips have aff1 < 0.75, holdout has 18 such clips and OOF 215; 70 % of the test-only mass sits in circuit × band cells with < 10 holdout clips, and where data exist the low-aff1 bands show *larger* path_audio gains, so reweighting inflates rather than discounts. **Best honest estimator: a constant realisation factor on plain holdout est-LB, k ≈ 0.44** (leave-one-case-out error 0.0014; per step: path_audio 0.32, stacker 0.55, RATE+anchors 0.68, cand_A 0.49, A1 swap 1.54). For v5n: +0.00097 × 0.44 ≈ +0.0004 → LB ≈ 0.9205 (0.9204–0.9208), inside the estimator's ±0.0014 scatter.
 
 ## Running now (claims, so we don't duplicate)
 
-- Mine (`Running experiments` session): v5m-base experiments done (§29). Still running: shift proxy (`work/proxy`). Candidate for upload: `output/sub/sub_v5n_span2_sift_shape.csv`.
+- Mine (`Running experiments` session): v5m-base experiments and shift proxy done (§29); nothing running. Candidate for upload: `output/sub/sub_v5n_span2_sift_shape.csv`.
 - `f1slam-b7`, claimed 2026-12-02 01:00 (accepted split): PLAN §12 items that touch `src/drive_match.py`, in order: §12.3 wrap/sign audit, L3 robust likelihood, L1 essential-matrix VO yaw (Torch CPU, jobs `f1x_vo*`, dir `work/vo`), then L2 and L4 if L1 passes. Code changes are opt-in env flags only, so v5m's unseen rows still reproduce.
   - SIFT end features: stacker A/B already done ("SIFT end features in the stacker: no gain" above): +0.0002 folds, +0.0001 holdout with the Torch align_seg{2,1,4}full features. Worth repeating only on the fused-A1 align base if that one differs.
 - `f1slam-b7` (other session): SIFT end features in production (CPU). Gate passed against the stacked holdout prior (`work/lb_attr/testside/ho_stack_v4r.csv`, 117 ends), median |err| stacked → 0.5 blend: ≤ 40 m/s 2.84 → 2.05 m; 40–65 m/s 4.21 → 4.56 (worse); 65+ m/s 5.45 → 4.54; overall 3.89 → 3.79. LightGlue gives nothing below 40 m/s. Search is centred ±30 m on the stacker's pre-stack rows: `oof_rows_v4r.csv` (OOF), `ho_rows_v4r1.csv` (holdout), `preds/sub/sub_v4r_pa.csv` (test, md5 07efc580…). Reference exclusions: OOF queries skip the same (track, group_id) and all holdout laps; holdout queries skip holdout laps; test queries use every train clip. Output per clip end: (sift_frac, n_inl, ok). Next: added as stacker features → gate on folds and holdout → LB A/B against v4m.
