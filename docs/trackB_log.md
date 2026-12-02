@@ -336,6 +336,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 - Precedent: v4b passed both gates (+0.0023 folds, +0.0030 holdout) but lost 0.0023 on LB, because test-only laps' audio reads long (§14: audio/span median 1.0225, slow tracks +5–7 %), while holdout laps' audio is like train. Every audio-dependent seen gate (path_audio shape and end refit, the stacker's audio features, frame_align's audio-distance search, RATE) was measured on holdout-like audio.
 - Running: shifted-audio holdout stress test (perturbation calibrated so v4b's LB loss is reproduced) + test-side checks with audio-free references (anchors on train-touching laps, exact-footage test-test pairs on test-only laps). Work in `work/lb_attr/`.
 - Built `sub_v4m_seen_v4a_unseen.csv` (md5 cf6ab1f0…): its LB minus 0.91649 is the unseen chain's real contribution.
+- Bracket for public LB (unseen rows fixed at v4a's in all three, so each difference is one seen step): `sub_v4e_seen_v4a_unseen.csv` (64fabe53…, path_audio; 638 exact rows reset to v4a values, 633 of them had been moved by v4e), `sub_v4h_seen_v4a_unseen.csv` (ff106835…, + stacker), `sub_v4m_seen_v4a_unseen.csv` (cf6ab1f0…, + RATE, seam, anchors). Expected by the gates: ≈ 0.9125 / 0.919 / 0.920. v4e and v4h seen rows still have 4 lap-seam crossings (fixed from v4l on); all three keep v4a's 6 unseen crossings.
 
 ## Running now (claims, so we don't duplicate)
 
