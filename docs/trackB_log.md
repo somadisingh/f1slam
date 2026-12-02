@@ -392,6 +392,11 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   - `v5m_sub_v4h2_3align.csv`, `v5m_sub_v5l.csv`, `v5m_anchor_rows_v5l.csv`, `v5m_sub_v5m.csv`: the rest of the v5m chain (v5m = LB 0.92012, md5 02abf6e6…). LB A/Bs pair against v5m from now on.
   - Same files on burst: `/scratch/ss20288/f1/work/handoff_mlpe/`.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
+- **Track A (Somaditya), claimed 2026-12-02: test-session adaptation of A1 on seen circuits.**
+  - Method: confidently placed seen test frames get pseudo lap positions from v5m rows. Sources are the 638 exact rows, the 519 anchored rows, and high-aff1 rows. Those frames are added to the train kNN database for test queries only. The query's own clip and its exact-footage chain are excluded. Test clips are then re-decoded with the A1 HMM and chains, and the result is rebuilt with `hpc/v5m_burst.sbatch` under a new TAG.
+  - OOF and holdout A1 stay unchanged. The gate is the test-side pair and anchor check from §24, then an LB A/B against v5m.
+  - Not touching: audio (speed model, audio_adapt, AdaBN, affine), the SIFT/LightGlue end features, the unseen circuits (`drive_refine.py`, `pseudo_refine.py`), or the stacker.
+  - If adopted, the pre-stack test rows change. Any SIFT test search centres would then need to be rebuilt from the new `v5m_sub_v4e_pathaudio_ends.csv`.
 
 ## Next
 
