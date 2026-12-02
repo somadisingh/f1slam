@@ -1,124 +1,140 @@
-# Pipeline weak-spot scan (v5m, 2026-12-02)
+# Pipeline weak-spot scan (v5m, 2026-12-02, revised after an independent audit)
 
-What the v5m pipeline loses, where, and why the LB sits 0.019 below our gates. Numbers come from a rerun of the v5m end
-stacker on the unchanged v5m inputs with per-clip OOF diagnostics on (burst job 52647, `OOF_OUT` in
-`analysis/end_stack.py`; it reprinted the frozen v5m holdout 0.9387, so no new holdout look), then
-`analysis/scan_diag.py` (output `/scratch/ss20288/f1/work/scan/scan_diag_v5m.txt`). OOF = 13,066 seen train clips,
-5 lap-held-out folds, track-weighted like the metric. OOF rows are before `seam_fix` (the final step).
+What the v5m pipeline loses on seen circuits, where, and what we can and cannot say about the LB gap. Numbers come
+from a rerun of the v5m end stacker on unchanged v5m inputs with per-clip OOF diagnostics on (burst job 52647,
+`OOF_OUT` in `analysis/end_stack.py`; it reprinted the frozen v5m holdout 0.9387, so no new holdout look), then
+`analysis/scan_diag.py` (output `/scratch/ss20288/f1/work/scan/scan_diag_v5m_v2.txt`). OOF = 13,066 seen train
+clips, 5 lap-held-out folds. Scores are track-weighted like the metric unless marked "per-clip". OOF rows are before
+`seam_fix`.
 
-## 1. Headline
+Revision note: the first version of this doc (commit 617ec9b) claimed the gate→LB gap was "mostly a seen-circuit
+test-only-session problem" and that the LB arithmetic implied unseen ≈ 0.90. An independent audit (and the Codex
+review, `docs/codex_review.md`) showed that claim rested on a confounded estimator and an unconstrained residual. This
+version states what the numbers support and drops the rest. Lap-position and speed bands now use the *true*
+fractions; v1 used predicted ones, which selected on error.
 
-- Seen OOF 0.9390 (path_audio base 0.9333, stacker +0.0057). Holdout 0.9387. Public LB 0.92012.
-- **The LB gap is mostly a seen-circuit problem, not an unseen one.** 84 % of the seen test rows (5,951 of 7,108) are
-  *test-only* laps: no train lap from the same session. Their frame-alignment affinity aff1 (best-lap match quality
-  in `src/frame_align.py`) has median 0.792 vs 0.912 on OOF. 18.5 % of them sit below 0.70; only 0.8 % of OOF does.
-- Re-weighting the OOF score by aff1 band to the test-only aff1 mix gives **≈ 0.916** for test-only seen clips (OOF
-  0.939). With the 638 exact rows (~0.98) and 519 anchored rows (~0.94), seen ≈ 0.923, and
-  0.92012 = (20·S + 3·U)/23 then implies unseen U ≈ 0.90, in line with the unseen sim (0.905). The gate–LB gap is
-  explained without assuming the unseen circuits are broken.
-- Caveat: test aff1 is measured against train laps from other sessions, so a low test aff1 may partly be session
-  appearance rather than localisation error. The reweighting assumes the OOF aff1→score curve holds on test.
+## 1. What is measured, and what is not
 
-| aff1 band | OOF score | OOF share | test-only share |
-|---|---|---|---|
-| ≤ 0.60 | 0.785 | 0.2 % | 4.5 % |
-| 0.60–0.70 | 0.879 | 0.5 % | 14.0 % |
-| 0.70–0.75 | 0.911 | 1.0 % | 14.0 % |
-| 0.75–0.80 | 0.927 | 3.3 % | 21.0 % |
-| 0.80–0.85 | 0.934 | 9.4 % | 21.0 % |
-| 0.85–0.90 | 0.938 | 26.0 % | 15.5 % |
-| 0.90–0.95 | 0.942 | 45.9 % | 8.6 % |
-| > 0.95 | 0.944 | 13.7 % | 1.4 % |
+**Measured.**
+- Seen OOF 0.9390 (path_audio base 0.9333, stacker +0.0057). Holdout 0.9387. Public LB 0.92012 (public = 50 % of
+  test, PLAN.md:166).
+- Seen test rows: 638 exact-footage, 519 anchored, 5,951 neither ("non-exact, non-anchored"). We have no session ID
+  (trackB_log §24), so "from another session" is a hypothesis, not a label. The 5,951 rows carry 0.7355 of total LB
+  weight (Codex, from the committed CSVs).
+- The frame-alignment affinity aff1 is much lower on those 5,951 rows: median 0.792 vs 0.912 OOF (trackB_log §24
+  already had this). 18.5 % are below 0.70 (1,103 rows, 15.5 % of all seen test rows) vs 0.8 % of OOF (98 clips).
+  It is lower on all 20 tracks.
 
-Our folds hold out whole laps, but the held-out lap's *session* (same race weekend, same car/camera/light) is still
-in train. The folds therefore validate almost entirely on the top three bands, while the test mass is in the middle
-and bottom bands. This is why gates over-predict the LB by 2–4×.
+**Scenario, not a finding: aff1 reweighting.** Weight OOF scores by aff1 band to the 5,951 rows' aff1 mix:
 
-Size of the prize: seen tracks are 20/23 of the score and test-only clips ~84 % of each seen track, so every +0.01 on
-test-only seen clips is ≈ +0.0073 LB. Closing half the 0.023 gap would be ≈ +0.008 LB. One unseen circuit is
-1/23 of the score: +0.01 on all three unseen circuits is ≈ +0.0013 LB.
+| aff1 band | OOF n | OOF score (per-clip) | test n | test share |
+|---|---|---|---|---|
+| ≤ 0.60 | 29 | 0.785 | 267 | 4.5 % |
+| 0.60–0.70 | 69 | 0.879 | 836 | 14.1 % |
+| 0.70–0.75 | 129 | 0.911 | 834 | 14.0 % |
+| 0.75–0.80 | 425 | 0.927 | 1,251 | 21.0 % |
+| 0.80–0.85 | 1,225 | 0.934 | 1,250 | 21.0 % |
+| 0.85–0.90 | 3,403 | 0.938 | 920 | 15.5 % |
+| 0.90–0.95 | 5,997 | 0.942 | 512 | 8.6 % |
+| > 0.95 | 1,789 | 0.944 | 81 | 1.4 % |
+
+| variant | estimate | lap-bootstrap 95 % |
+|---|---|---|
+| per-clip, all OOF | 0.9163 | [0.906, 0.924] |
+| per-clip, OOF without gross failures (e_start > 100 m) | 0.9208 | [0.913, 0.927] |
+| track-weighted, 3 coarse bands per track, all OOF | 0.9227 | – |
+| same, without gross failures | 0.9257 | – |
+
+Why it is only a scenario:
+- aff1 is the best NCC within ±30 m of the A1-predicted position (`src/frame_align.py:136-168`). OOF queries search a
+  database that holds other laps of their own recording; test rows may not. Low aff1 on OOF is mostly localisation
+  failure (the worst OOF clips have aff1 0.28–0.34 and km errors). Low aff1 on test may partly be appearance shift.
+  The largest drops are night/twilight races (Abu Dhabi, Singapore, Las Vegas) and United States/Mexico City.
+- Two thirds of the estimated drop comes from the two bands ≤ 0.70, which rest on 98 OOF clips.
+
+**The LB arithmetic does not apportion the gap.** U = (23·0.92012 − 20·S)/3, so dU/dS = −6.67. With the
+non-exact rows at 0.906–0.927 (the range above) and exact + anchored rows at ~0.94–0.97 (anchored ≈ 0.937 on
+holdout, holdout_log; exact unsourced), seen S ≈ 0.913–0.931 and implied unseen U ≈ 0.85–0.96. Earlier residuals
+point lower for unseen (v4a: implied ≈ 0.83 vs sim 0.879, holdout_log; v3: half the sim gain realised), and the
+unseen sim uses train-lap audio, so if test-only sessions are harder, unseen should land *below* the sim too.
+Conclusion: we cannot tell from LB arithmetic whether seen or unseen holds most of the gap.
+
+**Why gates over-predict the LB: several measured causes, not one.** From the v4m attribution (trackB_log §24):
+bookkeeping (folds vs holdout, ≈ −0.0021), exact-footage dilution (≈ −0.0010), a real seen shortfall in path_audio
+and the stacker (≈ −0.0055; audio shape noise explains about half of path_audio's), unseen chain at ≈ 75 % (up to
+−0.0014), and −0.002…−0.003 unexplained. Counter-examples to any single rule: v5m missed the fold gate (+0.0003 vs
++0.005) and realised ≥ 100 % on LB (one LB delta, ≈ 12× its fold estimate); v4b passed both gates and lost on LB.
+
+Size per unit (arithmetic only): +0.01 on the 5,951 non-exact seen rows ≈ +0.0074 LB; +0.01 on all three unseen
+circuits ≈ +0.0013 LB.
 
 ## 2. Where the seen OOF loss is
 
 | term | loss (track-weighted) | share |
 |---|---|---|
-| track miss | 0.0000 | 0 % (track id is solved on seen) |
+| track miss | 0.0000 | 0 % |
 | start (0.25·(1−s_start)) | 0.0143 | 23.5 % |
 | span (0.15·(1−s_span)) | 0.0157 | 25.8 % |
 | path (0.50·(1−s_path)) | 0.0309 | 50.7 % |
 
-Medians: e_start 3.92 m, e_span 4.79 m, e_path (RMSE/length) 0.0112. Mean s_span ≈ 0.895 is the lowest term:
-span carries a 60 m scale vs 100 m for start, so a 5 m span error costs as much score as an 8 m start error.
-s_path = 1 − e_path/0.20: the median path costs 0.056 s_path = 0.028 score, half of all loss. It is a shape error
-(Umeyama similarity fit with scale, no reflection; length = six-point true path, floor 5 m), so only the shape of the
-six points matters, not their position or scale.
+Medians: e_start 3.92 m, e_span 4.79 m, e_path (RMSE/length) 0.0112. Per metre, start and span cost the same score
+(0.25/100 = 0.15/60 = 0.0025 per m); span carries more loss because its errors are larger. s_path = 1 − e_path/0.20
+is shape-only (similarity fit with scale, no reflection; length = six-point true path, floor 5 m). The path term is
+half the loss; the means, not the medians, add up to that.
 
-## 3. Per track (OOF, sorted)
+## 3. Per track (OOF)
 
-Flat: 0.931 (Singapore) to 0.950 (Bahrain). No seen track is broken. Lowest five: Singapore 0.931, Belgian 0.932,
-Italian 0.933, Azerbaijan 0.935, Monaco 0.935. Monaco has the worst path (s_path 0.917, slow, tight corners: the
-shape is hard), Italian/Belgian/Singapore the worst span (s_span 0.858–0.885; Monza and Spa are fast, so a timing
-error becomes many metres).
+Flat: 0.931 (Singapore) to 0.950 (Bahrain); no seen track is broken. Lowest: Singapore, Belgian, Italian, Azerbaijan,
+Monaco (0.931–0.935). Monaco has the worst path (s_path 0.917); Italian, Belgian, Singapore the worst span (s_span
+0.858–0.885). aff1 drop on test by track: Abu Dhabi 0.27 (test median 0.63), United States 0.19, Singapore 0.18,
+Mexico City 0.18, Las Vegas 0.16 … Hungarian/British 0.05. Across tracks, OOF score vs aff1 drop r = −0.21 (n = 20,
+not significant). corr(clip score, aff1) on OOF = 0.23 (≈ 5 % of variance).
 
-Test-only aff1 drop by track (OOF median − test-only median): Abu Dhabi 0.27 (test-only aff1 0.63!), United States
-0.19, Singapore 0.18, Mexico City 0.18, Las Vegas 0.16, Spanish 0.16 ... Hungarian/British 0.05. Correlation of OOF
-track score with aff1 drop is −0.21 over tracks: OOF does not tell us which tracks suffer on test.
+## 4. Bands (OOF, true fractions)
 
-## 4. Bands (OOF)
-
-- **Speed** (pred span / duration): < 30 m/s 0.925 (s_path 0.91, pit/slow corners), 30–80 m/s 0.938–0.943,
-  > 80 m/s 0.933 (e_start 6.7 m: a timing error at high speed is many metres).
-- **Duration:** flat (0.938–0.941). Short clips have better span, worse path.
-- **Lap position:** start fraction in the last 5 % of the lap 0.894 (50 clips), 0.8–0.95 0.935, elsewhere 0.938–0.942.
-  The metric compares raw fractions, so near the lap line a wrong side costs the whole lap (`analysis/seam_fix.py`
-  only fixes rows that *cross* the line).
-- **aff1:** 0.85 below 0.70, 0.923 at 0.70–0.80, 0.944 above 0.95 (table above). corr(clip score, aff1) = +0.23.
+- **True speed:** < 30 m/s 0.926 (s_path 0.909, e_path 0.015; 1,244 clips), 30–80 m/s 0.939–0.942, > 80 m/s 0.933
+  (e_start 6.4 m; 162 clips). Slow clips lose on path shape, fast clips on start.
+- **Duration:** flat (0.938–0.941).
+- **True lap position:** 0.939–0.942 across most of the lap; 0.80–0.95 0.935; 0.95–0.98 0.925 (50 clips, driven by
+  s_path 0.906, not start). No train clip starts after 0.98. v1's "last 5 % scores 0.894" was a selection artefact of
+  binning on predicted fractions before `seam_fix`; there is no evidence for a seam-hedging campaign (v5m fixed 2–3
+  crossing rows).
+- **aff1:** 0.85 below 0.70 (98 clips), 0.923 at 0.70–0.80, 0.944 above 0.95.
 
 ## 5. Tails
 
-- Score < 0.6: 0.13 % of clips, 1.1 % of loss. < 0.8: 0.87 %, 4.2 %. < 0.9: 8.9 %, 20.7 %.
-  80 % of the OOF loss is spread across clips scoring 0.9+: a broad precision problem, not outliers.
+- Score < 0.6: 0.13 % of clips, 1.1 % of loss. < 0.8: 0.87 %, 4.2 %. < 0.9: 8.9 %, 20.7 %. About 80 % of the OOF
+  loss is in clips scoring 0.9+: a broad precision problem, not outliers.
 - e_start > 25 m: 1.4 %; e_span > 20 m: 2.8 %; e_path > 0.05: 0.5 %.
-- Worst clips are gross localisation failures (Belgian e_start 1.7–6.4 km, aff1 0.28–0.34; Japanese 3.2 km) and one
-  seam case (Australian e_start 5.2 km, e_span 5.2 km, fixed later by `seam_fix`). Las Vegas has several path-shape
-  failures at low speed (e_path 0.13–0.17).
-- On test-only clips the gross-failure rate is likely much higher: 4.5 % have aff1 ≤ 0.60, where OOF scores 0.785.
+- Worst clips: gross localisation failures (Belgian e_start 1.7–6.4 km, aff1 0.28–0.34; Japanese 3.2 km), a seam
+  case (Australian, fixed later by `seam_fix`), and Las Vegas path-shape failures (e_path 0.13–0.17).
 
-## 6. The stacker on low-aff1 clips
+## 6. The stacker by aff1
 
-OOF stacker gain by aff1: ≤ 0.8 +0.0037, 0.8–0.9 +0.0058, > 0.9 +0.0061. The LB diagnostic B (holdout_log
-2026-12-01) found the stacker worth only ≈ +0.0003 on 1,973 test-only clips with aff1 < 0.75. The stacker features
-(alignment and audio) are least informative exactly where test mass is.
+OOF stacker gain (per clip): aff1 ≤ 0.8 +0.0037, 0.8–0.9 +0.0058, > 0.9 +0.0061. On LB, reverting the stacker on
+1,973 test clips with aff1 < 0.75 cost 0.0003 (≈ 0.0012 per affected clip; at clip-noise level, holdout_log). So the
+stacker still helps a little on low-aff1 test clips; gating it by aff1 is not worth building (trackB_log §24).
 
-## 7. LB transfer history (from HANDOFF §5, trackB_log §24)
+## 7. Code and process risks
 
-- Visual A1 swap (v5m): ≥ 100 % of the gate realised. Unseen chain: 75–115 %.
-- path_audio, end stacker, RATE: 25–58 %. These rely on audio speed and frame alignment, which degrade on test-only
-  sessions (test audio reads ~2 % long; aff1 0.79).
-- Session self-training of A1 (sess, trackB_log §25): 0.91985, −0.0003. Re-uses lap-level errors; the test-side pair
-  check was blind to lap-common-mode shifts.
+- **Validation leak (Codex, verified):** `speed_profiles` (`src/a1_hmm.py:42`) builds the per-position median speed
+  from all train telemetry, held-out laps included; `chain_a1.py:145` uses it for OOF, holdout and test. The end
+  stacker's profile (`analysis/end_stack.py:59`) excludes holdout but not each OOF lap's own fold. Test rows are not
+  affected; gate optimism is, by an unmeasured (probably small) amount.
+- **Path timing (Codex, unverified):** the gate places true path points at q·duration_s (`src/gate.py:35`), the
+  stacker at q·(last t_s + 0.02) (`analysis/end_stack.py:281`). Check that the two agree.
+- **frame_align "top K laps" counts clips** (Codex): overlapping clips of one recording vote separately.
+- Stale `/scratch/pa2753` defaults: `src/frame_align.py:30-35`, `src/drive_refine.py:311,360`, analysis scripts,
+  many `hpc/*.sbatch`, `src/sift_ends.py` on origin/track-b. v5m overrides them (`hpc/align_split_burst.sbatch:50`).
+- `drive_refine` is not deterministic run to run; the 638-row exact threshold is tight.
+- Many LB diagnostics have been spent on the public half; private may not follow.
 
-## 8. Code and process risks found
+## 8. Open questions (not decided)
 
-- Stale defaults to the teammate's scratch (`/scratch/pa2753/f1`): `src/frame_align.py:30-35` (OOF_CSV, HO_PARQUET,
-  TEST_CSV = `sub_v4c_drive_refine.csv`, speed npz), `src/drive_refine.py:311,360` (REF_DIR, TEST_REF),
-  `analysis/path_decomp.py`, `analysis/path_align_check.py`, many `hpc/*.sbatch`, and `src/sift_ends.py` on
-  origin/track-b. The v5m runs override all of these (`hpc/align_split_burst.sbatch:50`), but a run that misses one
-  env var silently reads stale inputs if that path is readable.
-- `drive_refine` is not deterministic run to run (noted in trackB_log); unseen rows can shift between rebuilds.
-- Exact-footage threshold (638 rows) is razor-thin: a small change in the overlap score moves rows in or out.
-- Gates: the submission gate (+0.005 folds, +0.003 holdout) is met by steps that realise 25–58 % on LB, and
-  missed by nothing that realised fully. The gate measures the wrong distribution (section 1).
-- Many LB diagnostics (A, B, bracket subs) tune choices to the public split; the private LB may not follow.
-- Metric details worth exploiting carefully: raw (non-circular) fraction differences; span = fe − fs raw; s_path is
-  scale- and rotation-invariant (only shape counts); every clip on a correct track gets 0.10 for free.
-
-## 9. What this suggests (for the reviewer to test, not decided)
-
-1. Build a validation proxy that matches test-only laps: hold out whole *sessions* (all laps of a race weekend
-   session on a track) rather than laps, or re-weight OOF by test aff1 as above. Re-gate past steps on it.
-2. Make the seen pipeline robust on low-aff1 clips: fall back toward A1/visual estimates when alignment is weak,
-   gate the audio and alignment corrections by aff1, retrain the stacker with session-held-out folds.
-3. Attack the visual localiser on low-aff1 test-only clips: they are 18.5 % of seen test rows below 0.70.
-4. Path shape (50 % of loss) on slow clips and Monaco/Las Vegas.
-5. Lap-line hedging for starts in the last/first ~2 % of the lap.
+1. A validation proxy for the non-exact test rows. There is no session ID, so session-held-out folds need a proxy
+   (group_id, appearance clustering, or Codex's backtest: a proxy must reproduce the past LB deltas path_audio
+   +0.0016, stacker +0.0037, visual +0.0036, not just the absolute LB).
+2. Whether low test aff1 means worse localisation or just different appearance: compare A1 confidence and test↔test
+   pair consistency by aff1 band.
+3. Path shape (half the loss), worst on slow clips, Monaco and Las Vegas.
+4. Whether unseen circuits sit below their sim; per-circuit evidence is only available through LB probes.

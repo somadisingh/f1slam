@@ -23,10 +23,13 @@ tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
 maps = load_maps(DATA)
 d["T"] = tr.duration_s.reindex(d.index)
 d["L"] = d.track.map(lambda t: maps[t][2])
-d["span_m"] = ((d.fraction_end - d.fraction_start) % 1) * d.L
+# bands use the TRUE fractions (train.csv), so they do not select on prediction error
+d["span_m"] = (tr.fraction_end - tr.fraction_start).reindex(d.index) * d.L
 d["speed"] = d.span_m / d["T"]
-d["pos"] = d.fraction_start
-d["fold"] = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id").fold.reindex(d.index)
+d["pos"] = tr.fraction_start.reindex(d.index)
+fo = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id")
+d["fold"] = fo.fold.reindex(d.index)
+d["lap"] = d.track + ":" + fo.lap_id.reindex(d.index).astype(str)
 al = pd.concat([pd.read_csv(f, usecols=["clip_id", "role", "aff1"]) for f in (AL / "align_seg2full").glob("align_*.csv")])
 aff = al.set_index("clip_id").aff1
 d["aff1"] = aff.reindex(d.index)
@@ -73,10 +76,10 @@ def band(col, edges, label):
     print(g.round(4).to_string())
 
 
-band("speed", [0, 30, 45, 60, 70, 80, 200], "mean speed (m/s)")
+band("speed", [0, 30, 45, 60, 70, 80, 200], "true mean speed (m/s)")
 band("T", [0, 6, 8, 10, 12, 16], "clip duration (s)")
 band("aff1", [0, 0.7, 0.8, 0.85, 0.9, 0.95, 1.01], "frame-align aff1")
-band("pos", [-0.01, 0.05, 0.2, 0.4, 0.6, 0.8, 0.95, 1.01], "start fraction (lap position)")
+band("pos", [-0.01, 0.02, 0.05, 0.2, 0.4, 0.6, 0.8, 0.95, 0.98, 1.01], "true start fraction (lap position)")
 
 print("\n== tails ==")
 for th in (0.6, 0.8, 0.9):
@@ -120,3 +123,50 @@ print(f"\ncorr over tracks: OOF score vs test-only aff1 drop {x.oof_score.corr(x
 print("\n== OOF score vs aff1 (does low aff1 predict low score?) ==")
 print(f"  corr(clip score, aff1) {d.score.corr(d.aff1):+.3f}; test-only clips with aff1 < 0.7: "
       f"{(to.aff1 < 0.7).mean():.1%}, OOF: {(d.aff1 < 0.7).mean():.1%}")
+
+# ---------------- aff1 reweighting: what would OOF score if its aff1 mix matched the non-exact, non-anchored test rows?
+# Caveat: aff1 is the best NCC near the A1-predicted position (src/frame_align.py). OOF queries search a database holding
+# other laps of their own recording session; test rows may not. Low OOF aff1 is mostly localisation failure; low test aff1
+# may partly be appearance shift. The estimate assumes the OOF aff1 -> score curve transfers. Treat it as a scenario.
+print("\n== aff1 reweighting (OOF -> test rows that are neither exact nor anchored) ==")
+E = [0, .6, .7, .75, .8, .85, .9, .95, 1.01]
+d["ab"] = pd.cut(d.aff1, E)
+to_b = pd.cut(to.aff1, E)
+tab = pd.DataFrame({"oof_n": d.groupby("ab", observed=False).size(), "oof_score": d.groupby("ab", observed=False).score.mean(),
+                    "test_n": to_b.value_counts().reindex(d.ab.cat.categories)})
+tab["test_share"] = tab.test_n / tab.test_n.sum()
+print(tab.round(4).to_string())
+print(f"  test rows with missing aff1: {to.aff1.isna().sum()}")
+
+
+def rw(dd, tw_tracks=False):
+    if not tw_tracks:
+        g = dd.groupby("ab", observed=False).score.mean()
+        return float((g * tab.test_share).sum())
+    # track-weighted: coarse bands per track (sparse otherwise), weights = that track's test share
+    C = [0, .8, .9, 1.01]
+    out = []
+    for t, x in dd.groupby("track"):
+        g = x.groupby(pd.cut(x.aff1, C), observed=False).score.mean()
+        tt = to[to.track == t]
+        w = pd.cut(tt.aff1, C).value_counts(normalize=True).reindex(g.index).fillna(0)
+        g = g.fillna(x.score.mean())
+        out.append(float((g * w).sum()) if len(tt) else np.nan)
+    return float(np.nanmean(out))
+
+
+rng = np.random.default_rng(0)
+laps = d.lap.unique()
+grp = {k: v for k, v in d.groupby("lap")}
+for name, mask in (("all OOF", np.ones(len(d), bool)), ("excl. gross failures (e_start > 100 m)", (d.e_start <= 100).to_numpy())):
+    dd = d[mask]
+    est = rw(dd)
+    bs = []
+    for _ in range(200):
+        b = pd.concat([grp[x] for x in rng.choice(laps, len(laps))])
+        b = b[(b.e_start <= 100)] if mask.sum() < len(d) else b
+        bs.append(rw(b))
+    print(f"  {name}: OOF per-clip mean {dd.score.mean():.4f}; reweighted {est:.4f} "
+          f"(lap bootstrap 95% [{np.percentile(bs, 2.5):.4f}, {np.percentile(bs, 97.5):.4f}]); "
+          f"track-weighted coarse-band version {rw(dd, True):.4f} (OOF track-weighted {tw(dd.score) if mask.all() else dd.groupby('track').score.mean().mean():.4f})")
+print("  implied unseen U from LB 0.92012 = (20 S + 3 U)/23: U = (23*0.92012 - 20 S)/3, dU/dS = -6.67")
