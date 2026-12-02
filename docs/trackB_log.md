@@ -350,6 +350,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
   | + unseen chain v4a → v4m | ≈ +0.0035 | +0.0040 (0.91649) | ~115 % |
 
   The whole 0.0075 shortfall sits in the two audio-heavy seen steps: path_audio about −0.0047, stacker about −0.0027. The unseen chain (sim-gated) transferred in full. This matches the v4b lesson: holdout laps have train-like audio, test-only laps don't (§14), so seen gates that use audio shape or audio distance are over-optimistic.
+- Fix candidates for seen clips on test-only laps: (a) the §14 affine inverse on raw test audio; (b) AdaBN audio (BatchNorm statistics re-estimated on test audio, no labels; `f1slam-b7`, file not on Torch yet); (c) smaller path_audio W/WF there. **Not** the fine-tuned `preds/audio_adapt/test_speed.npz` ("ft"): it is fine-tuned on seen test clips with v4h spans as labels (`src/audio_adapt.py` docstring; `work/audio_adapt/labels.csv`), so on seen clips it echoes v4h and is circular as a stacker input. It stays fine for the unseen rows (no unseen-track labels).
 
 ## Running now (claims, so we don't duplicate)
 
