@@ -5,6 +5,8 @@ database frame's own float32 frame_frac, so (track, fraction) finds the frame ag
 clip and the clip gives the lap (splits/folds.csv lap_id). Several frames can share a value (overlapping clips of one
 lap sampled at the same instant): if all of them belong to one lap that lap is used, otherwise the neighbour is marked
 -2 (ambiguous) and the HMM never merges it. -1 = no neighbour or no match.
+Also nbr_frame: the database frame row (into a1_frames) of each neighbour whose lap is known (one of the frames when
+several of that lap share the value), -1 otherwise (analysis/rerank_lf.py needs the image).
 
 Lap code = track index * 100000 + lap_id (unique across tracks).
 Also prints, on OOF query frames, how much of the top-K is repeated votes from one lap (the thing LAPDEDUP removes).
@@ -40,10 +42,11 @@ ffold = np.repeat(cfold, np.diff(off))
 print(f"frames {len(ftrack)}, K {nt.shape[1]}; train clips with a lap {int((code >= 0).sum())}", flush=True)
 
 nl = np.full(nt.shape, -1, np.int32)
+nfrm = np.full(nt.shape, -1, np.int32)
 stats = dict(found=0, amb=0, miss=0)
 for k in np.unique(ftrack[ftrack >= 0]):
     db = np.where((ftrack == k) & (split[np.repeat(np.arange(len(ids)), np.diff(off))] == 0))[0]
-    u, inv = np.unique(ffrac[db], return_inverse=True)
+    u, first, inv = np.unique(ffrac[db], return_index=True, return_inverse=True)
     lo = np.full(len(u), np.iinfo(np.int64).max)
     hi = np.full(len(u), -1, np.int64)
     np.minimum.at(lo, inv, fcode[db])
@@ -55,13 +58,14 @@ for k in np.unique(ftrack[ftrack >= 0]):
     hit = u[p] == v
     got = np.where(hit, ulap[p], -1)
     nl[ii, jj] = got
+    nfrm[ii, jj] = np.where(got >= 0, db[first[p]], -1)
     stats["found"] += int((got >= 0).sum())
     stats["amb"] += int((got == -2).sum())
     stats["miss"] += int((~hit).sum())
 tot = sum(stats.values())
 print(f"neighbour lookup: found {stats['found'] / tot:.4%}, ambiguous {stats['amb'] / tot:.4%}, "
       f"no match {stats['miss'] / tot:.4%} of {tot}", flush=True)
-np.savez(OUTF, nbr_lap=nl)
+np.savez(OUTF, nbr_lap=nl, nbr_frame=nfrm)
 print(f"saved {OUTF}", flush=True)
 
 # repeated votes on OOF query frames (sample), softmax weights as in a1_hmm (BETA 50)

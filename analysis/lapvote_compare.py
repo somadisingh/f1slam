@@ -1,6 +1,6 @@
 """Paired OOF comparison of two A1 eval files (eval_oof.csv from a1_hmm / chain_a1): pooled and track-weighted
 score delta with a lap bootstrap, track accuracy, error medians, per-track deltas.
-usage: python -I analysis/lapvote_compare.py <folds.csv> <base_eval.csv> <cand_eval.csv>
+usage: python -I analysis/lapvote_compare.py <folds.csv> <base_eval.csv> <cand_eval.csv> [clips.csv: restrict to these]
 """
 import sys
 
@@ -11,6 +11,8 @@ fo = pd.read_csv(sys.argv[1]).set_index("clip_id")
 a = pd.read_csv(sys.argv[2], index_col=0)
 b = pd.read_csv(sys.argv[3], index_col=0)
 ix = a.index.intersection(b.index)
+if len(sys.argv) > 4:
+    ix = ix.intersection(pd.read_csv(sys.argv[4]).clip_id)
 a, b = a.loc[ix], b.loc[ix]
 trk = fo.track.reindex(ix)
 d = pd.DataFrame({"track": trk, "lap": trk + ":" + fo.lap_id.reindex(ix).astype(str), "a": a.score, "b": b.score})

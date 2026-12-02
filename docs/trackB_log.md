@@ -489,6 +489,29 @@ path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the
   `rebuild/endsab_wf0/sub_v5m.csv` (md5 d9760551…, 10,440 rows; unseen rows identical to v5m; 6,470 seen rows moved, path points median 0.7 m).
   Caveat: §25's test-side improvement did not show on the LB (−0.0003).
 
+## 28. Seen circuits: local-feature re-ranking of A1 candidates (Track A, 2026-12-02)
+
+- Idea (Codex review, top slot): verify A1's kNN candidates with local features and let geometric support re-rank
+  them. `analysis/rerank_lf.py` (plan / feat / match / merge), `hpc/rerank_pilot.sbatch` (job 52814, CPU only, about
+  10 min on 4 nodes). `a1_hmm.py RRG=<g>` adds `g * log1p(inliers)` to a candidate's softmax logit (`A1_RRFILE`);
+  `RRONLY=1` lets only verified candidates vote in verified frames. Defaults unchanged.
+- Setup: 600 random OOF clips (27,055 sampled frames). Per frame, the top 8 candidates with distinct (reference lap,
+  25 m bin), whose database frame is known (`knn_lapid.py` now also saves `nbr_frame`). SIFT (400 features) on the
+  scenery band at 960x540 (top 248 rows), ratio test 0.8, matches moving < 1.5 px dropped (halo, TV graphics),
+  MAGSAC fundamental matrix at 1.5 px. 158k frames described in 9,893 clips (about 1.3 s per clip).
+- Frame level: inliers fall with the candidate's position error (mean 74 at < 5 m, 69 at 5–15 m, 57 at 15–50 m, 39
+  beyond 50 m, 15 on a wrong track), but they add little on top of descriptor similarity. Top pick within 10 m:
+  similarity alone 0.7935, best blend 0.7984 (g = 2), inliers alone 0.7740; best of the 8 candidates 0.9837. The
+  relative zoom of a similarity fit on the inliers barely tracks the along-track offset (corr +0.18; residual
+  5.84 m vs 6.05 m raw).
+- HMM level, paired against `preds/A1_mlpe_r2` on the 600 pilot clips (track-weighted, lap bootstrap):
+  RRG 0.5 +0.0003 [−0.0002, +0.0010]; RRG 1 +0.0004 [−0.0003, +0.0013]; RRG 2 −0.0003 [−0.0011, +0.0009];
+  RRG 1 + RRONLY +0.0004 [−0.0003, +0.0013]. No track flips; start median 4.52 → 4.43 m.
+- **No-go.** Not significant and an order below the +0.002 pass rule. The global descriptor already finds the right
+  place; what is missing is metre-level position within it, and match counts carry little of that. Not tried: a
+  learned matcher (SuperPoint/LightGlue needs a GPU and an install; not in the burst env), or using matched geometry
+  to estimate the along-track offset directly (frame_align already does fine alignment downstream).
+
 ## Running now (claims, so we don't duplicate)
 
 - Mine: LB-shortfall attribution (§24): stress test + test-side checks (`f1b_la_*`, `work/lb_attr/`); seen audio-fix candidates for test-only laps (`f1b_fx_*`, `work/lb_fix/`: adabn shape, §14 affine inverse, half path_audio weights).
@@ -507,6 +530,7 @@ path_audio rerun with `WF=0` (A1's ends kept, path still audio-fitted), then the
 - **Track A (Somaditya), claimed 2026-12-02: Codex review follow-ups (docs/codex_review.md).**
   - Done, §27. Lap-vote A1 (mine): no-go (+0.0002…+0.0004 OOF).
   - Two read-only A/Bs in your area, opt-in flags only (defaults unchanged, v5m reproduces): direct span residual in the stacker (`end_stack.py SPAN_MODE=1/2`) and path_audio with the end refit off (`WF=0`). Job 52782, outputs in `rebuild/endsab_*` on burst. Results in §27: span +0.0004 OOF (below gate); end refit off is fold-neutral but better on test-side pairs (LB A/B candidate, needs your OK). Nothing submitted.
+  - Done, §28. Local-feature re-ranking of A1 candidates (mine): no-go (+0.0004, CI includes 0, on 600 OOF clips).
   - Not touching: unseen circuits, the unseen stacker, audio, SIFT/LightGlue end features, LB attribution.
 
 ## Next
