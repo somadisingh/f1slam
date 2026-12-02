@@ -332,6 +332,12 @@ def report(name, rows, ps, pe, tp, truth, pp=None):
         if "fold" in rows:
             print("     per fold:", o1.score.groupby(rows.fold.to_numpy()).mean().sub(
                 o0.score.groupby(rows.fold.to_numpy()).mean()).round(4).to_dict(), flush=True)
+        # opt-in diagnostics (OOF only, so the holdout stays frozen): per-clip rows and metric terms of the variant
+        # used for the written rows, before (base) and after the stacker
+        if os.environ.get("OOF_OUT") and "fold" in rows and a == f"ends+path a={BEST_A}":
+            o0.add_prefix("base_").join(o1).join(new[["fraction_start", "fraction_end"] + COLS]) \
+                .to_csv(os.environ["OOF_OUT"])
+            print(f"     wrote per-clip OOF diagnostics to {os.environ['OOF_OUT']}", flush=True)
 
 
 oof = pd.read_csv(OOF_ROWS).set_index("clip_id")
