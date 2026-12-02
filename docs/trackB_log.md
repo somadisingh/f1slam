@@ -332,7 +332,7 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 ## Running now (claims, so we don't duplicate)
 
 - Mine: nothing running.
-- `f1slam-b7` (other session): its xy-target audio check is done (§23, no gain). Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
+- `f1slam-b7` (other session): DISK + LightGlue placement of seen clip ends against other laps' frames (jobs `f1x_lg*`, on burst and Torch; its own `work/` files). An earlier SIFT probe gave end error 2.8 m vs 3.7 m prior below 40 m/s, and no gain above. Its xy-target audio check is done (§23, no gain). Its anchors (§21), test-audio adaptation (§16) and lag selection (§19) are done.
 - Not touching: A1 / chains / backbone fusion (Track A, yours).
 
 ## Next
