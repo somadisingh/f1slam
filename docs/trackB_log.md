@@ -403,3 +403,8 @@ Re-tried §11 with real A1 starts (not simulated) and every frame of every clip.
 
 1. Submit v4m (expected ≈ 0.924). Fallbacks: v4l ≈ 0.924, v4k ≈ 0.923–0.924, v4j ≈ 0.923.
 2. Stack v4e's path/end refit on your Track A chain rows once they're shareable. That's the main route left to 0.92: the remaining seen loss is start/end.
+
+### SIFT end features in the stacker: no gain (2026-12-01)
+- A/B with `hpc/sift_stack_gate.sbatch off|on` on the v5m pre-stack rows (`output/a1_mlpe`), same settings as `step_end_stack`, Torch align_seg{2,1,4}full features on both sides. SIFT features: `work/sift_ends` (64 shards, 44,696 ends, ok 0.96) patched by `work/sift_ends_v5m` (1,579 ends whose centre moved > 10 m).
+- Folds, ends+path: 0.9391 → 0.9393 (+0.0002). Holdout, ends+path: 0.9387 → 0.9388 (+0.0001); e_start median 3.64 → 3.55 m, e_span 4.85 → 4.79 m. OOF pred corr start 0.421 → 0.430, end 0.516 → 0.527.
+- Verdict: within noise, and seen gains reach LB at about half strength, so it isn't worth an upload. The hook in `analysis/end_stack.py` (`SIFT=` env) stays off by default.
