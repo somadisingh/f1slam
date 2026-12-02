@@ -57,8 +57,21 @@ X = [prep(m) if len(m) else np.zeros((256, 0), np.float16) for m in mels]
 del mels
 tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
 folds = pd.read_csv(FOLDS).set_index("clip_id")
-tel = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "speed_mps"])
-V = {c: g.speed_mps.to_numpy(np.float32) for c, g in tel.groupby("clip_id", sort=False)}
+TARGET = os.environ.get("TARGET", "speed")  # speed: telemetry speed_mps; xy: smoothed xy displacement speed
+XY_SM = int(os.environ.get("XY_SM", "25"))  # centred moving-average window (frames of 20 ms) for TARGET=xy
+if TARGET == "xy":
+    # The metric's path points are telemetry xy; speed_mps integrates to a different within-clip shape
+    # (holdout, true ends: s_path 0.939 vs 0.986 for the xy displacement integral).
+    tel = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "x_m", "y_m"])
+    V = {}
+    for c, g in tel.groupby("clip_id", sort=False):
+        xy = g[["x_m", "y_m"]].to_numpy(np.float64)
+        v = np.r_[np.linalg.norm(np.diff(xy, axis=0), axis=1) / 0.02, 0.0]
+        v[-1] = v[-2] if len(v) > 1 else 0.0
+        V[c] = pd.Series(v).rolling(XY_SM, center=True, min_periods=1).mean().to_numpy(np.float32)
+else:
+    tel = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "speed_mps"])
+    V = {c: g.speed_mps.to_numpy(np.float32) for c, g in tel.groupby("clip_id", sort=False)}
 tri = np.where(split == 0)[0]
 for i in tri:  # align lengths (telemetry n_samples == mel frames by construction; guard off-by-one)
     n = min(X[i].shape[1], len(V.get(ids[i], [])))
@@ -199,7 +212,7 @@ if MODE in ("folds", "loco"):
     evaluate(MODE)
 elif MODE == "final":
     trn = tri[fold[tri] >= 0]
-    models = [train(trn, s) for s in range(3)]
+    models = [train(trn, s) for s in range(int(os.environ.get("NSEED", "3")))]
     for s, m in enumerate(models):
         torch.save(m.state_dict(), OUT / f"audio_speed_s{s}.pt")
     ho = tri[fold[tri] == -1]
