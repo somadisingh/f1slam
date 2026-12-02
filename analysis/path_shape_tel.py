@@ -17,6 +17,14 @@ lap-bootstrap lower bound.
 
 usage: python -I analysis/path_shape_tel.py <data> <oof_diag.csv> [out.csv]
 env: MIN_DON (3), WS ("0.25:0.5:0.75:1.0"), THREADS (24)
+
+APPLY mode (opt-in, post-processing of path points; the default behaviour above is unchanged):
+  APPLY_IN=<rows.csv> APPLY_OUT=<out.csv> [APPLY_W=1.0] [APPLY_KIND=oof|ho|test] python -I analysis/path_shape_tel.py <data> -
+  rows.csv = any csv with clip_id, track, fraction_start, fraction_end, x1..y6 (a stacker OOF / holdout per-clip table,
+  or the stacker test submission; rows of other tracks are left alone). Each row's six points are mapped back to
+  fractions on the map line (refined search), the donor-median shape is rebuilt there and blended with weight APPLY_W;
+  rows with fewer than MIN_DON donors keep their points. Donors are never the row's own lap or fold and never holdout
+  laps (kind oof: row fold from splits/folds.csv; ho: fold -1; test: no fold excluded). Only train telemetry is used.
 """
 import os
 import sys
@@ -41,7 +49,7 @@ tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
 fo = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id")
 tr["fold"] = fo.fold.reindex(tr.index)
 tr["lap"] = tr.track + ":" + fo.lap_id.reindex(tr.index).astype(str)
-diag = pd.read_csv(DIAG).set_index("clip_id")
+diag = pd.read_csv(DIAG).set_index("clip_id") if DIAG != "-" else pd.DataFrame(columns=COLS + ["fraction_start", "fraction_end"])
 
 
 def mapline(t):
@@ -64,7 +72,8 @@ def s_path(pred6, true6):
 TEL = {}  # per track, filled once in the parent before the fork (shared copy-on-write)
 
 
-def work(t):
+def prep(t):
+    """per-track donor tables: (map line, clips dict, meta, shape(f6, qfold, qlap))."""
     tel = TEL[t]
     fd, xyd = mapline(t)
     clips = {}
@@ -96,6 +105,11 @@ def work(t):
             fits.append(similarity_fit(p, m6))
         return m6, np.median(np.array(fits), 0), len(don)
 
+    return fd, xyd, clips, meta, shape
+
+
+def work(t):
+    fd, xyd, clips, meta, shape = prep(t)
     rows = []
     for c, v in clips.items():
         if meta.at[c, "fold"] == -1:
@@ -128,12 +142,73 @@ def work(t):
     return pd.DataFrame(rows)
 
 
+def recover(fd, xyd, p6, fs, fe):
+    """fractions (unwrapped, window starts at fs - 0.02) of six map-line points: coarse then refined nearest-point search."""
+    span = (fe - fs) % 1
+    offs = np.linspace(0, span + 0.04, 4001)
+    base = fs - 0.02
+    wxy = map6(fd, xyd, base + offs)
+    out = []
+    for pt in p6:
+        j = int(np.argmin(((wxy - pt) ** 2).sum(1)))
+        fine = np.linspace(offs[max(j - 2, 0)], offs[min(j + 2, 4000)], 801)
+        fxy = map6(fd, xyd, base + fine)
+        out.append(base + fine[int(np.argmin(((fxy - pt) ** 2).sum(1)))])
+    return np.array(out)
+
+
+APPLY = {}
+
+
+def apply_work(t):
+    fd, xyd, clips, meta, shape = prep(t)
+    rows = APPLY["rows"]
+    rows = rows[rows.track == t]
+    w, kind = APPLY["w"], APPLY["kind"]
+    out, nd, mv = {}, {}, {}
+    for c, r in rows.iterrows():
+        p6 = r[COLS].to_numpy(float).reshape(6, 2)
+        pf = recover(fd, xyd, p6, r.fraction_start, r.fraction_end)
+        if kind == "oof":
+            qf, ql = fo.fold.get(c, -2), tr.lap.get(c, "")
+        elif kind == "ho":
+            qf, ql = -1, tr.lap.get(c, "")
+        else:
+            qf, ql = -2, ""
+        m6, med, n = shape(pf, qf, ql)
+        nd[c] = n
+        if n < MIN_DON:
+            out[c] = p6.reshape(-1)
+            mv[c] = 0.0
+        else:
+            q = m6 + w * (med - m6)
+            out[c] = q.reshape(-1)
+            mv[c] = float(np.sqrt(((q - p6) ** 2).sum(1)).max())
+    print(f"  {t}: {len(rows)} rows, fallback {sum(v < MIN_DON for v in nd.values())}", flush=True)
+    return out, nd, mv
+
+
 if __name__ == "__main__":
     tracks = sorted(tr.track.unique())
     _tel = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "t_s", "x_m", "y_m", "track_fraction"])
     _tel["track"] = tr.track.reindex(_tel.clip_id).to_numpy()
     TEL.update({t: g.drop(columns="track") for t, g in _tel.groupby("track")})
     del _tel
+    if os.environ.get("APPLY_IN"):
+        rows = pd.read_csv(os.environ["APPLY_IN"]).set_index("clip_id")
+        APPLY.update(rows=rows, w=float(os.environ.get("APPLY_W", 1.0)), kind=os.environ.get("APPLY_KIND", "oof"))
+        with Pool(int(os.environ.get("THREADS", 24))) as pool:
+            res = pool.map(apply_work, [t for t in tracks if t in set(rows.track)])
+        new = rows.copy()
+        nds = pd.Series({c: n for _, nd, _ in res for c, n in nd.items()})
+        upd = pd.DataFrame({c: v for o, _, _ in res for c, v in o.items()}, index=COLS).T
+        new.loc[upd.index, COLS] = upd.to_numpy()
+        mvs = pd.Series({c: v for _, _, v in res for c, v in v.items()})
+        print(f"apply: {len(nds)} rows, donors median {nds.median():.0f}, fallback (< {MIN_DON}) {(nds < MIN_DON).mean():.2%}; "
+              f"max point move median {mvs.median():.2f} m p90 {mvs.quantile(.9):.2f} m max {mvs.max():.2f} m")
+        new.reset_index().to_csv(os.environ["APPLY_OUT"], index=False, float_format="%.6f")
+        print("wrote", os.environ["APPLY_OUT"])
+        sys.exit(0)
     with Pool(int(os.environ.get("THREADS", 24))) as pool:
         d = pd.concat(pool.map(work, tracks))
     if OUTF:

@@ -15,7 +15,7 @@ usage: python analysis/end_stack.py <data> <oof_rows.csv> <speed_folds.npz> <ho_
            [<test_rows.csv> <out.csv>]
   rows = analysis/path_audio.py ROWS_OUT output (clip_id, track, fraction_start, fraction_end, x1..y6 [, fold])
 env A (shrink list, default 0.5:0.75:1.0), AUD (0/1), FIT (audio-line residual features, default 1), NOISE_TR
-    (OOF training audio noise "lap_sd:clip_sd"), ALIGN (frame_align output dir -> alignment features), ALIGN_KS, PATH_STACK (1: also the six path points), NOISE (holdout audio noise "lap_sd:clip_sd"), BEST_A (shrink used for the written test rows, default 0.75)
+    (OOF training audio noise "lap_sd:clip_sd"), ALIGN (frame_align output dir -> alignment features), ALIGN_KS, PATH_STACK (1: also the six path points), NOISE (holdout audio noise "lap_sd:clip_sd"), BEST_A (shrink used for the written test rows, default 0.75), OOF_OUT / HO_OUT (per-clip fold / holdout diagnostics csv)
 """
 import os
 import re
@@ -343,7 +343,7 @@ def desc(o):
             f"e_span med {o.e_span.median():.2f} clip-mean {o.e_span.clip(0, 60).mean():.2f}")
 
 
-def report(name, rows, ps, pe, tp, truth, pp=None):
+def report(name, rows, ps, pe, tp, truth, pp=None, out_env="OOF_OUT"):
     s0, o0 = score(rows[["track", "fraction_start", "fraction_end"] + COLS], truth.loc[rows.index], L, tp)
     print(f"{name}: base {s0:.4f}  {desc(o0)}", flush=True)
     lap = fo.reindex(rows.index).lap_id.astype(str).to_numpy()
@@ -365,10 +365,11 @@ def report(name, rows, ps, pe, tp, truth, pp=None):
                 o0.score.groupby(rows.fold.to_numpy()).mean()).round(4).to_dict(), flush=True)
         # opt-in diagnostics (OOF only, so the holdout stays frozen): per-clip rows and metric terms of the variant
         # used for the written rows, before (base) and after the stacker
-        if os.environ.get("OOF_OUT") and "fold" in rows and a == f"ends+path a={BEST_A}":
+        # (HO_OUT: the same per-clip table for the holdout rows, opt-in; the holdout is never used for fitting)
+        if os.environ.get(out_env) and (out_env == "HO_OUT" or "fold" in rows) and a == f"ends+path a={BEST_A}":
             o0.add_prefix("base_").join(o1).join(new[["fraction_start", "fraction_end"] + COLS]) \
-                .to_csv(os.environ["OOF_OUT"])
-            print(f"     wrote per-clip OOF diagnostics to {os.environ['OOF_OUT']}", flush=True)
+                .to_csv(os.environ[out_env])
+            print(f"     wrote per-clip {name} diagnostics to {os.environ[out_env]}", flush=True)
 
 
 oof = pd.read_csv(OOF_ROWS).set_index("clip_id")
@@ -442,7 +443,7 @@ psh, peh = ms_.predict(Fh), me_.predict(Fh)
 if SPAN_MODE:
     peh = span_end(psh, peh, md_.predict(Fh))
 report("holdout", ho, psh, peh, true_paths(ho.index), tr,
-       mp_.predict(pfeats(Fh, ho)) if PATH else None)
+       mp_.predict(pfeats(Fh, ho)) if PATH else None, out_env="HO_OUT")
 
 if TEST_ROWS:
     sub = pd.read_csv(TEST_ROWS).set_index("clip_id")

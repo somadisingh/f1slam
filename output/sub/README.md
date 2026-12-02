@@ -4,6 +4,7 @@ Every file is a full Kaggle submission (10,440 rows: clip_id, track, fraction_st
 
 | File | What | LB / expected |
 |---|---|---|
+| **`sub_v5n_span2_sift_shape.csv`** (md5 7dd9321f…) | v5m + three stacker-level add-ons on seen rows: `SPAN_MODE=2` (direct span residual), SIFT end features, telemetry path shape (w = 1, post-processing of the six path points). Built on the Torch reproduction of v5m with v5m's own anchor rows pinned; differs from v5m in 5,951 seen non-exact rows only (unseen, 638 exact and 519 anchored rows identical). trackB_log §29 | expected ≈ 0.9205 (0.9203–0.9210): holdout est-LB +0.00097, folds +0.00114, both CIs > 0; misses the +0.001 gate by 0.00003. ≥ 0.9204 → add-ons transfer (then shape-only ablation); ≤ 0.9199 → close stacker add-ons |
 | `sub_v4m_anchor.csv` (md5 47725776…) | v4l + partial train-footage anchors on 514 seen rows (start/end blended with frame-matched train positions, §21) + seam fix | **LB 0.91649** (best in this folder; team best is Somaditya's v5m 0.92012, fused A1 + v4m recipe, file on burst; expected ≈ 0.924) |
 | `sub_v4e_seen_v4a_unseen.csv` (64fabe53…) | diagnostic: v4e seen rows (path_audio shape + end refit), 638 exact-footage rows and all unseen rows as in v4a. LB − 0.90625 = path_audio step | **LB 0.90783** (gates ≈ 0.912–0.913) |
 | `sub_v4h_seen_v4a_unseen.csv` (ff106835…) | diagnostic: v4h seen rows (+ end stacker with 3 frame-alignment runs), unseen rows as in v4a. LB − previous = stacker step | **LB 0.91157** (gates ≈ 0.919) |
