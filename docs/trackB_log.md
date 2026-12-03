@@ -594,6 +594,8 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
 
 ## Running now (claims, so we don't duplicate)
 
+- **Claimed 2026-12-03 (user asked us to take the open Track A item; Somaditya has no active Track A claim since 2 Dec — please tell us if you start one): fine-tuned frame descriptor for metric-level localisation, run by `f1slam-b7`** (jobs `f1x_ft*`, dirs `work/ftdesc*`). Goal: along-track frame error well under the current ~3.8 m (§17), so visual path points can beat v5n's audio-shaped points (fused A1 points lose at every blend, §29). Pilot gate on holdout: median along-track ≤ 3.0 m at the path times and a positive path-point swap at some blend weight (`work/a1path` method). Not touching: the fused A1 pipeline on burst, v5n files.
+
 - `f1slam-b7`, 2026-12-02 22:00–23:05: stacker add-ons past v5n. **Done, nothing passed the gate (§30).** No f1x_ jobs running.
 - Mine (`Running experiments` session): v5m-base experiments and shift proxy done (§29); nothing running. v5n submitted (LB 0.92151). Ablation for upload: `output/sub/sub_v5n_shape_only.csv`.
 - `f1slam-b7`, claimed 2026-12-02 01:00 (accepted split): PLAN §12 items that touch `src/drive_match.py`, in order: §12.3 wrap/sign audit, L3 robust likelihood, L1 essential-matrix VO yaw (Torch CPU, jobs `f1x_vo*`, dir `work/vo`), then L2 and L4 if L1 passes. Code changes are opt-in env flags only, so v5m's unseen rows still reproduce.
