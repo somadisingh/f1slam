@@ -38,4 +38,4 @@
 | 2026-12-02 | v5m + QPTS path-point alignment features | +0.00008 [−0.00006, +0.00022] | −0.00009 [−0.00042, +0.00024] | no |
 | 2026-12-02 | Unseen stress-sim stacker (mixed clean / biased / shrunk sims) | unseen sim under stress +0.0006 (bar +0.005) | – | no |
 | 2026-12-02 | Shift proxy: aff1-band reweighting of paired per-clip deltas to the test-only mix (Codex) | backtest on 7 LB deltas: proxy OOF mean abs err 0.0038 | proxy holdout mean abs err 0.0028 vs plain 0.0024 (bar 0.0012) | no: closed. Use a constant realisation factor k ≈ 0.44 on plain holdout est-LB instead (LOO err 0.0014) |
-| 2026-12-02 | v5n ablation: v5m + telemetry path shape w = 1 only (`output/sub/sub_v5n_shape_only.csv`, md5 bfd48757…) | +0.00055 [+0.00045, +0.00065] | +0.00042 [+0.00015, +0.00070], est-LB +0.00036 | built: splits v5n's +0.00139 into shape vs span2 + SIFT (trackB_log §29) |
+| 2026-12-02 | v5n ablation: v5m + telemetry path shape w = 1 only (`output/sub/sub_v5n_shape_only.csv`, md5 bfd48757…) | +0.00055 [+0.00045, +0.00065] | +0.00042 [+0.00015, +0.00070], est-LB +0.00036 | **yes: LB 0.92066** → shape +0.00054, span2 + SIFT +0.00085 (trackB_log §29) |
