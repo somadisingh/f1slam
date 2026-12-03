@@ -554,6 +554,7 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
 
 ## Running now (claims, so we don't duplicate)
 
+- `f1slam-b7`, claimed 2026-12-02 22:00 (handed over by `Running experiments`): stacker-level add-ons on the Torch v5m base past v5n (span2 + SIFT + shape w=1). Opt-in flags only: shape weight per band / per donor count / shape as a stacker feature, extra SIFT features, SPAN_MODE variants, other visual/telemetry end features. Jobs `f1x_*`, dirs `work/addons2*`. `work/addons`, `work/v5m_torch`, `work/a1path` are read-only for me. Gate: holdout est-LB ≥ +0.0005 over v5n with CI > 0, folds ≥ 0. LB files are built with post.sh and pinned anchors.
 - Mine (`Running experiments` session): v5m-base experiments and shift proxy done (§29); nothing running. v5n submitted (LB 0.92151). Ablation for upload: `output/sub/sub_v5n_shape_only.csv`.
 - `f1slam-b7`, claimed 2026-12-02 01:00 (accepted split): PLAN §12 items that touch `src/drive_match.py`, in order: §12.3 wrap/sign audit, L3 robust likelihood, L1 essential-matrix VO yaw (Torch CPU, jobs `f1x_vo*`, dir `work/vo`), then L2 and L4 if L1 passes. Code changes are opt-in env flags only, so v5m's unseen rows still reproduce.
   - SIFT end features: stacker A/B already done ("SIFT end features in the stacker: no gain" above): +0.0002 folds, +0.0001 holdout with the Torch align_seg{2,1,4}full features. Worth repeating only on the fused-A1 align base if that one differs.
