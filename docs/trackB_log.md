@@ -592,9 +592,37 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
   ~145 % realisation ≈ +0.0002 LB). Not built as an LB file. Stacker-level tuning on this base looks exhausted; the
   remaining error is in the pre-stack ends (audio / alignment), not in the stacker.
 
+## 31. Fine-tuned frame descriptor for path points (Track A pilot, `f1slam-b7`, 2026-12-03) — fails the gate
+
+- Code: `src/ftdesc_frames.py` (crops y 0.07–0.47 at 448×112, every 3rd frame plus the 6 path frames, JPEG,
+  `hpc/ftdesc_frames.sbatch`), `src/ftdesc.py` (`train` / `embed` / `loc`), `hpc/ftdesc.sbatch` (GPU),
+  `hpc/ftdesc_swap.sbatch` (blend + `addon_eval`), `hpc/ftdesc_burst.sbatch` (burst copy, unused in the end).
+- Model: DINOv2-B (`vit_base_patch14_dinov2.lvd142m`, public pretrained weights, timm), last 4 blocks + head
+  fine-tuned 3000 steps (bf16, H200, ~3 min). Descriptor = CLS projection ⊕ 2×8 pooled patch grid (768-d).
+  Batches: 2 tracks × 8 places × 4 laps (prefer other sessions); positives same track within ±3 m along-track,
+  negatives other track or ≥ 8 m. Holdout laps (fold −1) excluded from training and from the database.
+- Localisation: each holdout path frame vs train frames of the same track within ±40 m of the v5m-base row
+  (`work/addons/base/ho.csv`); best frame per lap with parabolic refine, median of the top 8 laps.
+- Holdout along-track error at the 6 path times (2,174 clips, clip median / point median):
+
+| estimate | clip median | point median |
+|---|---|---|
+| current rows (prior only) | **3.34 m** | 3.25 m |
+| zero-shot DINOv2-B, top-8 median | 4.94 m | 4.16 m |
+| fine-tuned (`ft1`), top-8 median | 3.75 m | 3.46 m |
+| fine-tuned, top-1 lap | 4.74 m | 4.02 m |
+
+- Per-point error correlates 0.71 with the prior's error; even the most confident fifth (smallest top-lap IQR)
+  only edges the prior (2.52 vs 2.61 m), the least confident fifth is far worse (5.22 vs 3.95 m).
+- Holdout path-point swap vs v5m base (score 0.93862): w1 −0.01112 CI [−0.01235, −0.00992]; w0.5 −0.00255
+  CI [−0.00315, −0.00201]; w0.25 −0.00029 CI [−0.00060, −0.00002]. Negative at every weight.
+- Verdict: fine-tuning cuts the zero-shot error by a quarter but stays above the current rows; the 3.0 m gate is
+  far off. Closed. No test run, no LB file.
+
 ## Running now (claims, so we don't duplicate)
 
-- **Claimed 2026-12-03 (user asked us to take the open Track A item; Somaditya has no active Track A claim since 2 Dec — please tell us if you start one): fine-tuned frame descriptor for metric-level localisation, run by `f1slam-b7`** (jobs `f1x_ft*`, dirs `work/ftdesc*`). Goal: along-track frame error well under the current ~3.8 m (§17), so visual path points can beat v5n's audio-shaped points (fused A1 points lose at every blend, §29). Pilot gate on holdout: median along-track ≤ 3.0 m at the path times and a positive path-point swap at some blend weight (`work/a1path` method). Not touching: the fused A1 pipeline on burst, v5n files.
+- **Claimed 2026-12-03 (user, via `Running experiments`): PLAN §12.4 loop-closure check in `src/drive_match.py`, run by `f1slam-b7`** (jobs `f1x_cl*`, dir `work/closure/`). Question: do unseen drives longer than one lap get a closure constraint (heading ±360°, distance × a = lap length), or do the circular FFT / `% Lc` already cover it? Gate if a flag is tested: ≥ +0.002 sim on both triples, no circuit worse by > 0.005. Not touching: v5n files.
+- `f1slam-b7`, 2026-12-03: fine-tuned frame descriptor (Track A pilot). **Done, fails the gate (§31).** No f1x_ jobs running.
 
 - `f1slam-b7`, 2026-12-02 22:00–23:05: stacker add-ons past v5n. **Done, nothing passed the gate (§30).** No f1x_ jobs running.
 - Mine (`Running experiments` session): v5m-base experiments and shift proxy done (§29); nothing running. v5n submitted (LB 0.92151). Ablation for upload: `output/sub/sub_v5n_shape_only.csv`.
