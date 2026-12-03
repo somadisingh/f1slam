@@ -564,9 +564,37 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
 
   Even a 25 % blend loses on both sets. The fused A1 places frames worse than v5m's audio-shaped + stacked points, as with the old A1 (cand_A LB −0.0032, §17 frame alignment 3.9–4.5 m vs 3.8 m). Visual path points need a localiser well under 4 m along-track before they can help.
 
+## 30. Stacker add-ons past v5n (`f1slam-b7`, 2026-12-02)
+
+- Base = v5n (span2 + SIFT + telemetry shape w = 1). Own copy of repo_b in `work/addons2/repo_x`, driver `hpc/f1x_arm.sbatch`
+  (end_stack with the v5m settings → shape w = 1 → `analysis/addon_eval.py` against v5n). The `rep` arm reproduces v5n exactly
+  (delta 0.00000 on folds and holdout). Gate: holdout est-LB ≥ +0.0005, CI > 0, folds ≥ 0. **Nothing passed.**
+
+  | arm | folds est-LB | holdout est-LB (95 % CI) |
+  |---|---|---|
+  | `ITER=1200 LR=0.015` | −0.00005 | −0.00016 [−0.00030, −0.00003] |
+  | `LEAF=31` | −0.00012 | −0.00029 [−0.00044, −0.00012] |
+  | shape weight per track (picked on folds from 0…3) | – | −0.00002 (w = 1 is best globally; 0.5 / 1.5 lower) |
+  | donor-timing path points, blended post hoc, w = 0.25 / 0.5 / 1 | +0.00016 / −0.00028 / −0.00242 | +0.00005 / −0.00058 / −0.00310 |
+  | donor-timing path features in the stacker (`DONOR=`) | +0.00015 (5/5 folds +) | +0.00003 [−0.00008, +0.00016] |
+  | bagging `NBAG=5 MAXF=0.7` | +0.00013 | +0.00002 [−0.00011, +0.00015] |
+  | bagging `NBAG=5 MAXF=0.5` | +0.00013 | −0.00007 |
+  | bagging 0.7 + `DONOR=` | +0.00032 (5/5 folds +) | +0.00015 [−0.00003, +0.00030] |
+
+- Donor timing (`analysis/trackb_probes/donor_timing.py`, `donor_path.py`): other train laps' time-of-fraction profile between a
+  clip's ends places the six interior points. With true ends it is very good (median along-track |err| 3.0 m vs 21.7 m for
+  points evenly spaced in fraction), but with predicted ends it adds almost nothing over v5n's audio-shaped points, which
+  already carry that information. Also: fe from fs + T via donor pace has median |err| 9.7 m (worse than the stacker; the
+  stacker already has donor median span / time as `ms` / `mt`).
+- New opt-in flags in `analysis/end_stack.py` (off by default; v5n reproduces): `DONOR=<donor_path tables>` (per-point
+  features `p_dd`, `p_dq`, `p_dn`) and `NBAG` / `MAXF` (bag of HGB fits with feature subsampling).
+- Best candidate (bag 0.7 + DONOR) is consistently positive on folds but under the gate on holdout (est-LB +0.00015 with
+  ~145 % realisation ≈ +0.0002 LB). Not built as an LB file. Stacker-level tuning on this base looks exhausted; the
+  remaining error is in the pre-stack ends (audio / alignment), not in the stacker.
+
 ## Running now (claims, so we don't duplicate)
 
-- `f1slam-b7`, claimed 2026-12-02 22:00 (handed over by `Running experiments`): stacker-level add-ons on the Torch v5m base past v5n (span2 + SIFT + shape w=1). Opt-in flags only: shape weight per band / per donor count / shape as a stacker feature, extra SIFT features, SPAN_MODE variants, other visual/telemetry end features. Jobs `f1x_*`, dirs `work/addons2*`. `work/addons`, `work/v5m_torch`, `work/a1path` are read-only for me. Gate: holdout est-LB ≥ +0.0005 over v5n with CI > 0, folds ≥ 0. LB files are built with post.sh and pinned anchors.
+- `f1slam-b7`, 2026-12-02 22:00–23:05: stacker add-ons past v5n. **Done, nothing passed the gate (§30).** No f1x_ jobs running.
 - Mine (`Running experiments` session): v5m-base experiments and shift proxy done (§29); nothing running. v5n submitted (LB 0.92151). Ablation for upload: `output/sub/sub_v5n_shape_only.csv`.
 - `f1slam-b7`, claimed 2026-12-02 01:00 (accepted split): PLAN §12 items that touch `src/drive_match.py`, in order: §12.3 wrap/sign audit, L3 robust likelihood, L1 essential-matrix VO yaw (Torch CPU, jobs `f1x_vo*`, dir `work/vo`), then L2 and L4 if L1 passes. Code changes are opt-in env flags only, so v5m's unseen rows still reproduce.
   - SIFT end features: stacker A/B already done ("SIFT end features in the stacker: no gain" above): +0.0002 folds, +0.0001 holdout with the Torch align_seg{2,1,4}full features. Worth repeating only on the fused-A1 align base if that one differs.

@@ -38,6 +38,9 @@ AS = [float(a) for a in os.environ.get("A", "0.5:0.75:1.0").split(":")]
 AUD = os.environ.get("AUD", "0") == "1"
 BEST_A = float(os.environ.get("BEST_A", "0.75"))
 PATH_TARGET_DT = float(os.environ.get("PATH_TARGET_DT", "0"))
+# DONOR (opt-in): ":"-separated donor_path.py tables (clip_id, n_don, fd0..5, fq0..5); adds per-point path features
+# p_dd (donor-timing fraction minus the row's point, m), p_dq (donor IQR, m), p_dn (donor laps).
+DON = pd.concat([pd.read_csv(f) for f in os.environ["DONOR"].split(":")]).drop_duplicates("clip_id", keep="last").set_index("clip_id") if os.environ.get("DONOR") else None
 # SPAN_MODE (Codex review section 3): 0 = separate start / end residual models (v5m); 1 = end shift = start shift +
 # a direct signed span-residual model (span error = end error - start error); 2 = mean of the two end shifts
 SPAN_MODE = int(os.environ.get("SPAN_MODE", "0"))  # path-head training targets at q * (duration_s + dt)
@@ -263,7 +266,28 @@ HP = dict(max_iter=int(os.environ.get("ITER", 300)), learning_rate=float(os.envi
           max_leaf_nodes=int(os.environ.get("LEAF", 31)))
 
 
+NBAG = int(os.environ.get("NBAG", "1"))  # opt-in: average NBAG fits with feature subsampling MAXF (seeds 0..NBAG-1)
+MAXF = float(os.environ.get("MAXF", "1.0"))
+
+
+class Bag:
+    def __init__(self):
+        self.ms = [HistGradientBoostingRegressor(loss="absolute_error", **HP, min_samples_leaf=40, l2_regularization=1.0,
+                                                 categorical_features=[0], max_features=MAXF, random_state=k)
+                   for k in range(NBAG)]
+
+    def fit(self, X, y, **kw):
+        for m in self.ms:
+            m.fit(X, y, **kw)
+        return self
+
+    def predict(self, X):
+        return np.mean([m.predict(X) for m in self.ms], 0)
+
+
 def model():
+    if NBAG > 1 or MAXF < 1:
+        return Bag()
     return HistGradientBoostingRegressor(loss="absolute_error", **HP,
                                          min_samples_leaf=40, l2_regularization=1.0, categorical_features=[0],
                                          random_state=0)
@@ -301,6 +325,11 @@ def pfeats(F, rows):
         g["p_ds"] = (fa - rows.fraction_start.to_numpy()) * Lv
         g["p_v"] = [at(t, f, PROF[t][1]) for t, f in zip(rows.track, fa)]
         g["p_k"] = [at(t, f, PROF[t][3]) for t, f in zip(rows.track, fa)]
+        if DON is not None:
+            dn = DON.reindex(rows.index)
+            g["p_dd"] = (dn[f"fd{i}"].to_numpy() - fa) * Lv
+            g["p_dq"] = dn[f"fq{i}"].to_numpy() * Lv
+            g["p_dn"] = dn.n_don.to_numpy()
         out.append(g)
     return pd.concat(out)
 
