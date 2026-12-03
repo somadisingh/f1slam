@@ -552,6 +552,18 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
   - Built the ablation: `output/sub/sub_v5n_shape_only.csv` (md5 bfd48757d7bbd37c2aed2d80fd92d79f; Torch `work/addons/out_shape_xa`, v5m anchor rows pinned). v5m + telemetry path shape only: path points move on 5,936 seen non-exact, non-anchored rows; start/end and all other rows identical to v5m. Its LB minus 0.92012 is the shape part; 0.92151 minus its LB is the span2 + SIFT part.
   - **Ablation LB 0.92066.** Shape alone +0.00054 over v5m (holdout est-LB +0.00036 → 150 %). span2 + SIFT on top +0.00085 (holdout est-LB of span2+sift +0.00059 → 144 %). Both halves realised above 100 %; neither carried it alone. On the fused-A1 base, stacker-level add-ons transfer in full, unlike the audio steps on the old A1 (25–58 %). Top public score seen 0.935 (another team, method unknown): gap 0.0135.
 
+- **Fused-A1 path points vs v5m's (direct test, `work/a1path`, job f1b_a1path, 2026-12-02): closed.** v5m's starts/ends kept, only x1..y6 swapped to the fused A1's own points (`output/a1_mlpe/a1_{oof.csv,holdout.parquet}`), scored with `analysis/addon_eval.py` against the v5m stacker rows:
+
+  | variant | holdout s_path | holdout Δ [95 % CI] | OOF Δ [95 % CI] |
+  |---|---|---|---|
+  | v5m (base) | 0.9391 | – | – |
+  | A1 path points, w = 1 | 0.9238 | −0.00765 [−0.0086, −0.0067] | −0.00654 [−0.0069, −0.0062] |
+  | blend w = 0.5 | 0.9337 | −0.00271 | −0.00203 |
+  | blend w = 0.25 | 0.9371 | −0.00102 | −0.00064 (all 5 folds < 0) |
+  | fused A1 rows as is | 0.9238 | −0.01345 | −0.01199 |
+
+  Even a 25 % blend loses on both sets. The fused A1 places frames worse than v5m's audio-shaped + stacked points, as with the old A1 (cand_A LB −0.0032, §17 frame alignment 3.9–4.5 m vs 3.8 m). Visual path points need a localiser well under 4 m along-track before they can help.
+
 ## Running now (claims, so we don't duplicate)
 
 - `f1slam-b7`, claimed 2026-12-02 22:00 (handed over by `Running experiments`): stacker-level add-ons on the Torch v5m base past v5n (span2 + SIFT + shape w=1). Opt-in flags only: shape weight per band / per donor count / shape as a stacker feature, extra SIFT features, SPAN_MODE variants, other visual/telemetry end features. Jobs `f1x_*`, dirs `work/addons2*`. `work/addons`, `work/v5m_torch`, `work/a1path` are read-only for me. Gate: holdout est-LB ≥ +0.0005 over v5n with CI > 0, folds ≥ 0. LB files are built with post.sh and pinned anchors.
