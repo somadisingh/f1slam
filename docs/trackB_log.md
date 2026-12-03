@@ -619,9 +619,20 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
 - Verdict: fine-tuning cuts the zero-shot error by a quarter but stays above the current rows; the 3.0 m gate is
   far off. Closed. No test run, no LB file.
 
+## 32. PLAN §12.4 loop closure in `src/drive_match.py` (`f1slam-b7`, 2026-12-03) — not needed, closed without compute
+
+- Code: no explicit closure term. `fit_component` bins `round(a·s/DS) % nb` and correlates circularly, and `place`
+  takes `pos % Lc`, so a drive longer than a lap would wrap onto the map (and a wrong scale would misalign lap 2).
+  `stitch` has no lap-wrap edge term.
+- Why it doesn't matter: `stitch` places clips by along-track offsets from frame matches, so clips of the same stretch
+  on different laps land at the same coordinate. A component is a stretch of track, not a time-ordered drive.
+  Extent × scale / lap length over all components (`preds/drive_ref15/*_components.csv`; `stitch` is unchanged since):
+  test 21 components (dutch 4,213 m, miami 5,345 m, são paulo 4,226 m laps), max 0.34 lap, 0 of 3,323 clips in a
+  component over one lap; sim triple 0 max 0.25 lap, triple 1 max 0.33. A closure constraint has nothing to act on.
+
 ## Running now (claims, so we don't duplicate)
 
-- **Claimed 2026-12-03 (user, via `Running experiments`): PLAN §12.4 loop-closure check in `src/drive_match.py`, run by `f1slam-b7`** (jobs `f1x_cl*`, dir `work/closure/`). Question: do unseen drives longer than one lap get a closure constraint (heading ±360°, distance × a = lap length), or do the circular FFT / `% Lc` already cover it? Gate if a flag is tested: ≥ +0.002 sim on both triples, no circuit worse by > 0.005. Not touching: v5n files.
+- `f1slam-b7`, 2026-12-03: PLAN §12.4 loop-closure check. **Done, not needed: no unseen or sim component exceeds 0.34 lap (§32).** No f1x_ jobs running.
 - `f1slam-b7`, 2026-12-03: fine-tuned frame descriptor (Track A pilot). **Done, fails the gate (§31).** No f1x_ jobs running.
 
 - `f1slam-b7`, 2026-12-02 22:00–23:05: stacker add-ons past v5n. **Done, nothing passed the gate (§30).** No f1x_ jobs running.
