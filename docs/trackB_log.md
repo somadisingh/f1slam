@@ -632,6 +632,7 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
 
 ## Running now (claims, so we don't duplicate)
 
+- **Claimed 2026-12-04 (user, via `Running experiments`): PLAN §13.1 depth-selected far-pixel flow as extra HGB yaw features, run by `f1slam-b7`** (jobs `f1x_da*`, dir `work/depthyaw/`). Pilot on ~200 clips; gate on held-out sim circuits: residual sd ≥ 30 % below HGB (0.162 rad/s) and per-circuit best-lag spread ≤ 0.05 s. Only if it passes: L2 rebuild of the unseen rows (sim ≥ +0.005 both seeds, no circuit worse > 0.005), then an LB file on v5n seen rows. Not touching: v5n files.
 - `f1slam-b7`, 2026-12-03: PLAN §12.4 loop-closure check. **Done, not needed: no unseen or sim component exceeds 0.34 lap (§32).** No f1x_ jobs running.
 - `f1slam-b7`, 2026-12-03: fine-tuned frame descriptor (Track A pilot). **Done, fails the gate (§31).** No f1x_ jobs running.
 
