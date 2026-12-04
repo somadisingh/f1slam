@@ -407,3 +407,23 @@ Do drives that wrap more than one lap get a closure constraint (heading integral
 3. If L1 fails on classical features, is DPVO (declared pretrained, ≥ 25 GPU-h) acceptable?
 
 **Nothing is implemented or run for this section.**
+
+## 13. Ideas from the P5 mini codelab (Depth Anything: masks, motion, maps) (2026-12-03, Track B owner)
+
+Source: `P5_mini_codelab.ipynb` (course draft; 45 train clips, 8 circuits, 640×360 @ 25 fps). Mapped against what is built or closed:
+
+| Codelab idea | Our equivalent | Status |
+|---|---|---|
+| Part 2: car mask from depth + temporal std, to kill the livery shortcut | A1 keeps the top 46 % of the frame (`src/a1_embed.py`), so the car is already cropped | Done (crop); a mask would only add the road band, which carries little place information |
+| Part 3: yaw from far-pixel flow, `arctan(u/f)`; far & textured r 0.82, gain 0.93 vs fixed crop r 0.75, gain 0.59 | Learned Farneback-grid HistGB yaw (residual sd 0.162 rad/s); classical top-band VO and median SIFT flow were worse (L1, trackB_log §PLAN 12: VO sd 0.416, median-flow corr 0.5–0.7) | Closed except the depth-selected variant (13.1) |
+| Part 4: heading-per-metre template match over all 24 centerlines, stretch search for speed | `src/drive_match.py`: yaw vs curvature × audio speed, FFT over all offsets, scale a ∈ [0.97, 1.03], drives stitched | Done (v4a, +0.0294 LB) |
+| Part 4 note: speed is the hard part, flow magnitude anti-correlated with speed | Audio speed model (0.95 m/s); flow speed tested and worse (§18) | Done; matches our finding |
+| Part 5: depth as image, late fusion, 4th channel | — | Not planned: the codelab itself reports the 4th channel got worse (9.5 vs 7.9 m), and Track A visual path points are closed (§29, §31) |
+
+### 13.1 Only candidate: depth-selected far-pixel flow as extra yaw features (unseen circuits)
+- *Tests:* do Depth Anything V2 Small far-35 % textured-pixel horizontal flow features, added to the HistGB yaw model, cut residual sd and the per-circuit lag spread (0.07–0.30 s, §19)? Physical `arctan(u/f)` rotation should carry no learned lag.
+- *Cost:* DA-Small on GPU for the sim + unseen clips at 5 fps (~150k frames, ≈ 1–2 GPU-h [inferred]) + flow; then the L2 rebuild.
+- *Expected effect:* same ceiling as L2: ≤ +0.001 LB (unseen is 3/23; cap +0.0044).
+- *Gate:* as L1 (residual sd ≥ 30 % lower than HGB on held-out circuits, lag spread ≤ 0.05 s), then L2's sim gate.
+- *Doubt:* L1's classical top-band yaw was 2.3× worse than the HGB; the codelab's far-pixel yaw has per-circuit r from 0.27 (belgian) to 0.93, so a replacement is unlikely to win. Only worth it as added features.
+- *Status:* not run; low priority with 6 days to the Kaggle close.
