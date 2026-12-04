@@ -630,9 +630,29 @@ Workflow `wk9l1mq5d` (this session); work dirs under `/scratch/pa2753/f1/work/`;
   test 21 components (dutch 4,213 m, miami 5,345 m, são paulo 4,226 m laps), max 0.34 lap, 0 of 3,323 clips in a
   component over one lap; sim triple 0 max 0.25 lap, triple 1 max 0.33. A closure constraint has nothing to act on.
 
+## 33. PLAN §13.1 depth-selected far-pixel flow as extra yaw features (`f1slam-b7`, 2026-12-04) — fails the gate, closed
+
+**Question.** Do Depth Anything V2 Small far-pixel flow features (the P5 codelab's yaw idea), added to the HistGB yaw model, cut the residual sd and the per-circuit lag spread on held-out circuits?
+
+**Setup.** `src/depth_yaw.py` uses exactly the `flow_feats.py` pair grid (25 fps decode, pair every 5th frame, dt 0.04 s, same `t`). Steps: DA-V2-Small relative inverse depth on frame i (518×294 → 640×360); car/cockpit mask from low temporal std; Farneback flow at 640×360. That gives 11 features per pair: median u/v on far-35 % textured pixels, far-any, left/right halves, near-35 %, farthest-10 %, IQR, coverage, far depth, and the physical `arctan(u/f)/dt` with f = 980 px at 1920 wide. The model gets them plus the same features at t ± 0.2 s. Pilot clips: 400 non-sim `flow_train` clips (train) and 180 held-out clips, 30 on each of the 6 sim circuits. CPU array `f1x_da` (8 shards, about 5 min); gate script `analysis/depth_yaw_eval.py`. HGB hyper-parameters as in `drive_match.py`; truth = heading difference over ±0.1 s.
+
+| arm (180 sim clips) | pooled resid sd (rad/s) | ratio vs prod | median clip corr | best-lag spread (s) |
+|---|---|---|---|---|
+| production HGB (1,400 clips, `preds/drive_lagc/yaw.npz`) | 0.2050 | 1.000 | 0.880 | 0.22 |
+| flow-grid HGB, same 400 clips | 0.2169 | 1.058 | 0.864 | 0.22 |
+| flow + depth features, 400 clips | 0.1986 | 0.969 | 0.891 | 0.22 |
+| depth features only | 0.2206 | 1.076 | 0.849 | 0.22 |
+| physical `arctan(u/f)/dt`, no training | 0.3001 | 1.464 | 0.792 | 0.08 |
+
+Per-circuit best lag for flow+depth is −0.30/−0.28/−0.08/−0.10/−0.30/−0.10 s (hungarian/singapore/british/japanese/canadian/bahrain); the physical yaw gives −0.36/−0.32/−0.28/−0.30/−0.34/−0.32. Physical yaw gain (lstsq slope of truth on phys) is 0.60–0.85 and r 0.71–0.90 per circuit, close to the codelab's numbers.
+
+**Reading.** The depth features carry real yaw information: on the same 400 clips they cut sd by 8.4 % (0.917 × flow-only), and with 1,400 clips they might reach about −8 % vs production. That is far from the −30 % gate. The lag spread doesn't move for any learned arm (0.22 s). The physical yaw has a tighter spread (0.08 s, still above 0.05) but 46 % more residual. So the per-circuit lag is partly something the learned model picks up, not removed by adding depth. An L2 rebuild could gain at most about +0.001 LB (PLAN 13.1 ceiling) and the gate is clearly failed, so I stopped at the pilot.
+
+**Verdict.** Fails both criteria (sd ratio 0.969 vs ≤ 0.70; lag spread 0.22 vs ≤ 0.05). Closed; no L2 rebuild, no LB file. Model declared for the report: Depth Anything V2 Small, https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf (Apache-2.0).
+
 ## Running now (claims, so we don't duplicate)
 
-- **Claimed 2026-12-04 (user, via `Running experiments`): PLAN §13.1 depth-selected far-pixel flow as extra HGB yaw features, run by `f1slam-b7`** (jobs `f1x_da*`, dir `work/depthyaw/`). Pilot on ~200 clips; gate on held-out sim circuits: residual sd ≥ 30 % below HGB (0.162 rad/s) and per-circuit best-lag spread ≤ 0.05 s. Only if it passes: L2 rebuild of the unseen rows (sim ≥ +0.005 both seeds, no circuit worse > 0.005), then an LB file on v5n seen rows. Not touching: v5n files.
+- *Done 2026-12-04:* PLAN §13.1 depth far-pixel yaw features (`f1slam-b7`) — fails the gate, see §33.
 - `f1slam-b7`, 2026-12-03: PLAN §12.4 loop-closure check. **Done, not needed: no unseen or sim component exceeds 0.34 lap (§32).** No f1x_ jobs running.
 - `f1slam-b7`, 2026-12-03: fine-tuned frame descriptor (Track A pilot). **Done, fails the gate (§31).** No f1x_ jobs running.
 

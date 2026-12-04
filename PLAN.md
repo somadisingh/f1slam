@@ -426,4 +426,4 @@ Source: `P5_mini_codelab.ipynb` (course draft; 45 train clips, 8 circuits, 640×
 - *Expected effect:* same ceiling as L2: ≤ +0.001 LB (unseen is 3/23; cap +0.0044).
 - *Gate:* as L1 (residual sd ≥ 30 % lower than HGB on held-out circuits, lag spread ≤ 0.05 s), then L2's sim gate.
 - *Doubt:* L1's classical top-band yaw was 2.3× worse than the HGB; the codelab's far-pixel yaw has per-circuit r from 0.27 (belgian) to 0.93, so a replacement is unlikely to win. Only worth it as added features.
-- *Status:* not run; low priority with 6 days to the Kaggle close.
+- *Status:* run 2026-12-04, closed (trackB_log §33). Pilot of 400 train / 180 held-out sim clips: flow+depth residual sd 0.969 × production (gate ≤ 0.70), lag spread 0.22 s unchanged (gate ≤ 0.05). Physical arctan(u/f) yaw: 1.46 × sd, spread 0.08 s. No L2 rebuild.
