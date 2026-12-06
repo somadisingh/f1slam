@@ -1,7 +1,9 @@
-# Session handoff (Track A, Somaditya), as of 2026-12-02 (end of day)
+# Session handoff (Track A, Somaditya), as of 2026-12-06
 
 Read this first in a new chat. Then read `PLAN.md` §0, the end of `docs/holdout_log.md`, and `docs/trackB_log.md` §17, §24–§28 and "Running now".
-Today's work is summarised in §10 below; the weak-spot scan is `docs/pipeline_scan.md` and the Codex review is `docs/codex_review.md`.
+Then `docs/trackB_log.md` §29–§33 (teammate, 2–4 Dec: v5n and what was closed). Track A's 2 Dec work is summarised in §10 below; the weak-spot scan is `docs/pipeline_scan.md` and the Codex review is `docs/codex_review.md`.
+
+**Current best: v5n, public LB 0.92151** (`output/sub/sub_v5n_span2_sift_shape.csv`, md5 7dd9321f…), built by the teammate on Torch. `main` was fast-forwarded to `track-b` (805ef85) on 6 Dec, so both branches hold the same history.
 
 ---
 
@@ -161,19 +163,23 @@ Today's work is summarised in §10 below; the weak-spot scan is `docs/pipeline_s
 | teammate v4m (`sub_v4m_anchor.csv`) | 0.91649 | Expected ≈ 0.924 |
 | diag cand_A (v4m ends + v4a path) | 0.91330 | |
 | diag cand_B (stacker revert on aff1 < 0.75) | 0.91620 | |
-| **v5m (mine: v4m recipe on fused A1)** | **0.92012** | **Best. Final-selection checkbox is on v5m.** |
+| v5m (mine: v4m recipe on fused A1) | 0.92012 | Best until v5n |
 | sess (v5m + A1 session adaptation on test-only laps, §25) | 0.91985 | −0.0003, rejected |
 | wf0 (v5m with path_audio's end refit off, §27) | 0.91991 | −0.0002, rejected |
+| v5n shape-only ablation (v5m + telemetry path shape w = 1, teammate) | 0.92066 | shape alone +0.00054 |
+| **v5n (v5m + `SPAN_MODE=2` + SIFT end features + telemetry path shape w = 1, teammate, trackB_log §29)** | **0.92151** | **Best: +0.00139 over v5m; 143 % of its holdout est-LB (+0.00097).** Check which file the final-selection checkbox is on. |
 
 **Lessons.**
 - The est-LB has overstated every audio- and alignment-driven step: they realise about 25–58 % on LB. Test-only laps behave like unseen sessions, with lower aff1 and noisier audio shape.
 - `audio_adapt_test_speed` is circular for seen clips.
 - **Visual A1 gains transfer in full.** v5m gave +0.0036 LB against +0.0023 holdout and +0.0003 folds.
+- **Stacker-level add-ons on the fused-A1 base also transfer in full** (v5n: 143 % of holdout est-LB; shape 150 %, span2 + SIFT 144 %). The 25–58 % discount applies to the audio steps built on the old A1. Teammate's realisation-factor table: path_audio 0.32, stacker 0.55, RATE + anchors 0.68, cand_A 0.49, A1 swap 1.54, v5n add-ons 1.43 (trackB_log §29).
+- Add-ons that miss the gate alone can still be worth combining: span2, SIFT and shape were each +0.0003–0.0004 on holdout and gave +0.0014 LB together.
 - So Track A visual upgrades are worth more than their stacked OOF suggests. Discount seen-step audio gates by about half.
 - The remaining seen bottleneck is **within-clip path shape** (trackB_log §17). With perfect shape and our ends: +0.028 s_path ≈ +0.012 LB. With perfect ends and our shape: about +0.
 - **The test-side pair check is not a usable gate on its own.** sess (−0.063 m) and wf0 (−0.10 m) both improved it, and both lost 0.0002–0.0003 on the LB (within clip noise, so read as no gain). The check cannot see lap-common-mode shifts.
 
-## 6. Pipeline (seen circuits), as rebuilt for v5m
+## 6. Pipeline (seen circuits), as rebuilt for v5m (v5n adds three steps, see the end of this section)
 
 **Steps.**
 1. **A1.** Fused A1 rows in handoff format.
@@ -196,6 +202,13 @@ Today's work is summarised in §10 below; the weak-spot scan is `docs/pipeline_s
 
 **v5 (v4j recipe).** OOF 0.9389, holdout 0.9383. Not submitted; superseded.
 
+**v5n (teammate, Torch, `work/addons` under `/scratch/pa2753/f1/`).** On the v5m base with `PATH_TARGET_DT=0.02`:
+- end_stack with `SPAN_MODE=2` and SIFT end features (`SIFT=`, from `src/sift_ends.py`);
+- telemetry path shape w = 1 applied to the stacker's final six points (`analysis/path_shape_tel.py` APPLY mode);
+- assemble → seam → anchors (pinned to v5m's anchor rows) → merge → seam (`post.sh`).
+- 5,951 seen non-exact rows differ from v5m; path points move median 1.10 m. Folds +0.00114, holdout +0.00112 (est-LB +0.00097).
+- Stacker tuning on top of v5n (more iterations, smaller trees, bagging, donor-timing features) found nothing (§30): the remaining seen error is in the pre-stack ends.
+
 ## 7. Ownership (PLAN §0)
 
 - **Me (Track A).** The seen visual localiser: A1 descriptors, kNN/HMM, test↔test chains, any new localiser or fine-tuned descriptors, and local-feature matching. I deliver the A1 handoff, rebuild Track B's seen pipeline on a new A1, and report the gates.
@@ -203,25 +216,21 @@ Today's work is summarised in §10 below; the weak-spot scan is `docs/pipeline_s
 - **Overlap.** DISK/SIFT/LightGlue end placement stays with the teammate's `f1slam-b7` session until it reports.
 - **Shared.** Submit decisions, the report, the ZIP and the declarations. Claim new work in trackB_log "Running now" first.
 
-**Teammate's current work** (trackB_log "Running now"; check it for updates, this list is from 1 Dec):
-- LB-shortfall attribution (§24).
-- Audio-fix candidates for test-only laps (`f1b_fx_*`, `work/lb_fix/`: adabn shape, §14 affine inverse, half path_audio weights). These are built on v4m and must be ported to v5m.
-- SIFT end features in production. They were built on the OLD A1 rows (`oof_rows_v4r.csv`, `ho_rows_v4r1.csv`, `sub_v4r_pa.csv`).
-- **The handoff is now committed** (`output/a1_mlpe/`, commits b574741 + 497a1d6) with a note asking them to rebase onto the v5m rows. **The user should tell the teammate to pull.**
+**Teammate's work, 2–4 Dec** (trackB_log §29–§33; "Running now" says nothing is running as of 4 Dec):
+- Built and submitted v5n (0.92151) and its shape-only ablation (0.92066).
+- Closed: unseen stress-simulation stacker (+0.0006 vs a +0.005 bar), shift proxy (worse than plain holdout; use a constant realisation factor k ≈ 0.44 on holdout est-LB instead), fused-A1 path points (lose at every weight), QPTS alignment features, the v4m audio-fix candidates (abn / aff / w), stacker add-ons past v5n (§30), a fine-tuned DINOv2 frame descriptor for path points (3.75 m vs 3.34 m prior, §31), loop closure in `drive_match.py` (not needed, §32), PLAN §12 L1/L3 VO and robust-likelihood yaw (fail), PLAN §13.1 Depth Anything far-pixel yaw features (fail, §33).
 
 ## 8. What's next on my plate (proposed, not yet approved by the user)
 
-Done on 2 Dec (all rejected, see §10): test-session adaptation of A1, lap-vote A1, local-feature re-ranking, telemetry path shape, direct span, end refit off.
+Done on 2 Dec (see §10): test-session adaptation of A1, lap-vote A1, local-feature re-ranking (all rejected); telemetry path shape and direct span (both went into v5n via the teammate); end refit off (rejected).
+Done by the teammate 2–4 Dec: the fine-tuned descriptor, the stress-simulation stacker and the validation proxy (all closed).
 
-1. **Visual path points.** Visual localisation of frames at the 6 path times (0.25..0.75 T) on test-only clips, replacing the audio-shaped points that realise only about 50 %.
-   - frame_align `QPTS=1` exists, but v4i showed no fold gain. The LB may differ, as with v5m.
-2. Any other A1 upgrade the stacker cannot reconstruct. Re-ranking and lap-voting are done (small, real gains of +0.0002–0.0004 that do not clear the bar). Untried: a fine-tuned descriptor, a learned matcher (SuperPoint/LightGlue, needs GPU + install), a wider kNN list with lap-vote.
-3. **Optional add-ons for a combined candidate**, each below the gate alone: `SPAN_MODE=2` (+0.0003 OOF, +0.0004 holdout, test-side neutral) and the telemetry path shape at w = 1 (+0.0011 s_path at predicted fractions, positive on every track).
-4. **Not started, teammate's area (agree with them first):** the Codex unseen stress-simulation stacker (2–4 A100-h; pass ≥ +0.005 on unseen under stress) and the validation proxy under shift (overlaps their §24 attribution).
-5. **Report and code ZIP** (due 16 Dec), with time reserved before then:
+1. **Visual path points: closed.** Fused-A1 points and a fine-tuned DINOv2 descriptor both lose to the current rows (§29, §31). A localiser well under 3–4 m along-track would be needed first.
+2. **A1 upgrades left untried:** a learned matcher (SuperPoint/LightGlue, GPU + install) and a wider kNN list with lap-vote. Both look small given lap-vote and re-ranking gave +0.0002–0.0004 (§27–§28). Combining lap-vote (LAPDEDUP=1, LAPBIN=25) into a v5n rebuild is the cheapest of these: on the fused-A1 base small seen gains have realised in full.
+3. **Report and code ZIP** (due 16 Dec), with time reserved before then:
    - Method write-up, results tables from holdout_log, and LB history.
-   - Declarations for MegaLoc, PE-core and DINOv2, and AI use.
-6. **Before 9 Dec.** Agree the final two selections with the teammate. v5m is currently checked.
+   - Declarations for MegaLoc, PE-core, DINOv2 and Depth Anything V2 Small (used in the §33 pilot; https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf, Apache-2.0), and AI use.
+4. **Before 9 Dec.** Agree the final two selections with the teammate. v5n is the best LB; v5m or the shape-only ablation are the natural second picks.
 
 ## 9. Open loose ends
 
@@ -233,7 +242,7 @@ Done on 2 Dec (all rejected, see §10): test-session adaptation of A1, lap-vote 
 
 ## 10. Results of 2 Dec (Track A)
 
-Nothing beat v5m. All changes are opt-in flags; defaults reproduce v5m.
+Nothing Track A submitted beat v5m. All changes are opt-in flags; defaults reproduce v5m. Two of these add-ons (direct span mode 2, telemetry shape w = 1) were later combined by the teammate with SIFT end features into v5n (LB 0.92151).
 
 | Work | Where | Result | Verdict |
 |---|---|---|---|

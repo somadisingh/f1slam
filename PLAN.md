@@ -14,8 +14,9 @@ joint phase. Provenance tags: **[measured]** our runs, **[lit]** a cited paper i
 
 ## 0. Where we are and who owns what (updated 2026-12-02; supersedes the ownership lines in §4–§6)
 
-**Score.** Public LB best **0.92012** (v5m = v4m recipe on the fused A1, 2026-12-02; +0.0036 over v4m 0.91649, which
-was expected at ≈ 0.924; that shortfall sits in the audio-heavy seen steps, `docs/trackB_log.md` §24). Kaggle closes **9 Dec 2026 23:59**; report + code ZIP due **16 Dec**.
+**Score.** Public LB best **0.92151** (v5n = v5m + `SPAN_MODE=2` + SIFT end features + telemetry path shape, 2026-12-02,
+`docs/trackB_log.md` §29; +0.00139 over v5m 0.92012, the v4m recipe on the fused A1, which was +0.0036 over v4m 0.91649;
+v4m was expected at ≈ 0.924 and that shortfall sits in the audio-heavy seen steps, §24). Kaggle closes **9 Dec 2026 23:59**; report + code ZIP due **16 Dec**.
 
 **What actually got built vs this plan.** The plan's B2 (speed model, with audio), B4 (test-only circuits by
 geometry) and X1/S2 (label copy from shared footage) were done and carry most of the score. Most later gains came from
