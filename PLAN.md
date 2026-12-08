@@ -428,3 +428,69 @@ Source: `P5_mini_codelab.ipynb` (course draft; 45 train clips, 8 circuits, 640×
 - *Gate:* as L1 (residual sd ≥ 30 % lower than HGB on held-out circuits, lag spread ≤ 0.05 s), then L2's sim gate.
 - *Doubt:* L1's classical top-band yaw was 2.3× worse than the HGB; the codelab's far-pixel yaw has per-circuit r from 0.27 (belgian) to 0.93, so a replacement is unlikely to win. Only worth it as added features.
 - *Status:* run 2026-12-04, closed (trackB_log §33). Pilot of 400 train / 180 held-out sim clips: flow+depth residual sd 0.969 × production (gate ≤ 0.70), lag spread 0.22 s unchanged (gate ≤ 0.05). Physical arctan(u/f) yaw: 1.46 × sd, spread 0.08 s. No L2 rebuild.
+
+## 14. Plan from the independent research audits (2026-12-07)
+
+Sources: `docs/audit_research_codex.md` (Codex gpt-6.2-astra, high) and `docs/audit_research_opus.md` (Opus 5.5, high), both from
+`docs/audit_brief_research.md`. Both found the initial research honest (real citations, no downgrading). The errors were in
+transfer and framing: path budget (interior timing understated), the +0.005 gate (would have rejected v5m and v5n), and late joint inference.
+Kaggle closes **9 Dec 23:59**: about 6 submission slots left.
+
+### 14.0 Done (both audits' shared top idea)
+- **Same-lap telemetry xy on exact-footage rows** (`analysis/exact_xy_copy.py`). Train val: s_path 0.9867 → 0.9999 (2,764 single-donor
+  queries), 0.9779 → 1.0000 (315 queries covered only by joined lap-mates); never worse. 399 of 638 test rows copied (the other 239 run
+  past the lap's train footage; a partial copy loses, 0.869 vs 0.981). **v5o** = v5n + this, `output/sub/sub_v5o_exactxy.csv`
+  (md5 591cd4ca…), est. +0.0004 LB, validator OK, not submitted. Any later build should re-apply `build` as its last step.
+
+### 14.1 Split
+Each track works from **v5n** and produces its own complete submission; neither waits for the other. Ownership by file:
+
+| | Somaditya: Codex-only ideas | Teammate: Opus-only ideas |
+|---|---|---|
+| Files | new `analysis/chain_reconcile.py`, A1 descriptor code (`src/a1_embed.py` + fusion), `src/drive_match.py` (scale-fit flag only) | `src/anchor_seen.py`, A1 lap-vote flags, new `analysis/drive_identity.py` |
+| Rows touched | C1/C2: seen non-exact rows; C3: unseen rows | O1: the 519 anchored seen rows; O2: seen non-exact rows; O3: Dutch/Miami unseen rows |
+
+Overlap and how it is kept apart: C1 and O2 both change A1. Each is gated as its own v5n rebuild; if both pass, one joint rebuild on 9 Dec
+(A1 with lap-vote + CliqueMining). C3 freezes circuit assignments; if O3 flips a drive, C3 is re-run on the new assignment (one job).
+v5o's exact rows stay fixed in every build.
+
+### 14.2 Somaditya (Codex's ideas)
+- **C1. CliqueMining descriptor fused into A1** (Codex idea 2, +0.0006, range −0.0005…+0.002, 3–5 h). Frozen weights (github.com/serizba/cliquemining;
+  declare in the report). Pilot on the 4-track backbone pilot set with the fixed MegaLoc+PE fusion; stop if only coarse recall improves
+  (top-8 already has a frame within 10 m on 98 % of queries). Pass → full A1 embed (A100, 6643 account) → v5n rebuild.
+- **C2. Reconcile interior fractions across exact test↔test chains** (Codex idea 3, +0.0003, −0.0004…+0.001, 2–4 h). After the stacker,
+  fit one monotone timeline per chain (`preds/test_chains/chains_test.csv`) to the final interior estimates, keeping each clip's own shape
+  correction. Test on linked OOF clips without train anchors, lap-paired CI. Caution: Opus measured plain trajectory averaging on 6,270
+  linked OOF clips at −0.0002 (errors are shared), so this must beat averaging, not just pair agreement.
+- **C3. Joint per-clip distance scale on unseen drives** (Codex idea 4, +0.0004, −0.0007…+0.0015, 4–6 h). In `drive_match.py` keep the
+  separate frame matches per pair (not one median offset) and fit a regularised scale per clip with its start. Test on both simulated
+  triples, clean and perturbed audio, through pseudo-refinement and the unseen stacker.
+- **Checks (Codex):** (a) Kaggle final-selection checkbox is on v5n (md5 7dd9321f…), 10 min, **today**; (b) protected 638 rows vs actual
+  donor coverage, 20 min (v5o: 399 of the 638 copy cleanly from same-lap telemetry, 239 run past the train footage); (c) lagged yaw samples clamped at clip boundaries in the unseen fit (`drive_match.py:259–276`), 30 min.
+
+### 14.3 Teammate (Opus's ideas)
+- **O1. Interior anchoring fix** (Opus idea 2). **Done 2026-12-08, closed: bug real, no production change.** The bug is confirmed: inside
+  points moved by (anchor − shape model) from their own fraction. Fixed in `src/anchor_seen.py`, inside points now go to the anchor fraction.
+  Val on burst (`/scratch/ss20288/f1/anchorfix`, base = v5m stacker OOF `rebuild/timing_dt0.02/oof_diag.csv`, 250 clips/track, same anchors for both codes):
+  | setting rel 0.02 sb 3 | partial clips (1,463) | full-overlap clips (1,502) |
+  |---|---|---|
+  | path off (production) | +0.0017 | +0.0112 |
+  | path on, original code | −0.0060 | +0.0197 |
+  | path on, fixed code | +0.0001 | +0.0305 |
+  The fix removes the loss, but moving inside points still does not beat path-off on partial clips (best overall: rel 0.03 sb 3 path off,
+  +0.0018). Full-overlap clips are the exact-footage rows, which v5o already covers with copied xy. Keep `PATH_ANCHOR=0`; no v5n rebuild.
+  Note: on the v5m stacker base the partial-clip anchor gain is +0.0017, down from §21's +0.0046 on the v4r base.
+- **O2. Lap-vote A1 in a full v5n rebuild** (Opus idea 3, `LAPDEDUP=1 LAPBIN=25`, +0.0001…+0.0004, 5–7 h). A1 OOF +0.0002…+0.0004
+  (§27); A1 gains have realised 0.84–1.5× on LB. Paired OOF/holdout vs v5n with `addon_eval.py`.
+- **O3. Dutch "drive 9" identity** (Opus check 3, <1 h, guards −0.011 LB). 110 clips, lowest yaw-fit gain, 24 % prefer a shift > 40 m.
+  Compare the drive's mean MegaLoc/PE descriptor to the other Dutch and Miami components; validate the method on the simulated triples.
+  Re-examine only if it clusters with Miami.
+- **O4 (only if time is left). Is the test-only-lap shift a different car?** Cluster clips by the static cockpit band (halo, helmet, mount).
+  If test-only laps are other cars, a vertical-shift search in `frame_align` NCC is the fix; too large for 9 Dec, report material.
+
+### 14.4 Submissions and gate
+- The +0.005 gate rejects every remaining idea (all are +0.0003…+0.002), and both audits show it would have rejected v5m and v5n.
+  Proposal for the user and teammate to decide: for these rows-limited changes, submit when the **paired** fold gain has lap-bootstrap
+  CI > 0 and the holdout does not drop; log every holdout look as before.
+- Slots: 8 Dec: v5o; then the first of C2/C3/O3 that passes. 9 Dec: the joint build of everything that passed (v5o + C2 + C3 + one
+  A1 rebuild with C1/O2), then final selection = best public + the joint build.

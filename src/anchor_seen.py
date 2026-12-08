@@ -212,14 +212,16 @@ def fit_clip2(c, t, n, base, tq, fa, rel, sb, path_anchor=True, win=0.5):
     nspan = nfe - nfs
     tqs = QS * T
     target = nfs + nspan * sh(tqs)
+    old = np.c_[[base[f"x{i}"] for i in range(1, 7)], [base[f"y{i}"] for i in range(1, 7)]]
+    po = project(t, old)
+    dq = target - (fs + span * sh(tqs))  # outside the anchors: keep the base shape, move with the new ends
     if path_anchor:
         o = np.argsort(tq)
         fu = fs + span * sh(tq[o]) + wrap(fa[o] - (fs + span * sh(tq[o])))
         inside = (tqs >= tq.min()) & (tqs <= tq.max())
-        target = np.where(inside, np.interp(tqs, tq[o], fu), target)
-    old = np.c_[[base[f"x{i}"] for i in range(1, 7)], [base[f"y{i}"] for i in range(1, 7)]]
-    po = project(t, old)
-    dq = target - (fs + span * sh(tqs))
+        # inside the anchors: put the point on the anchor fraction itself. The old code shifted the point's own
+        # fraction po by (anchor - shape model), which lands on the anchor only if po already equals the model.
+        dq = np.where(inside, wrap(np.interp(tqs, tq[o], fu) - po), dq)
     new = old + at(t, po + dq) - at(t, po)
     row = dict(clip_id=c, fraction_start=nfs % 1.0, fraction_end=nfe % 1.0)
     for i in range(6):
