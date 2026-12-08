@@ -1,9 +1,10 @@
-# Session handoff (Track A, Somaditya), as of 2026-12-06
+# Session handoff (Track A, Somaditya), as of 2026-12-08
 
 Read this first in a new chat. Then read `PLAN.md` §0, the end of `docs/holdout_log.md`, and `docs/trackB_log.md` §17, §24–§28 and "Running now".
 Then `docs/trackB_log.md` §29–§33 (teammate, 2–4 Dec: v5n and what was closed). Track A's 2 Dec work is summarised in §10 below; the weak-spot scan is `docs/pipeline_scan.md` and the Codex review is `docs/codex_review.md`.
+The 7–8 Dec work (research audits, v5o, Codex ideas C1/C3) is in `PLAN.md` §14 and summarised in §11 below.
 
-**Current best: v5n, public LB 0.92151** (`output/sub/sub_v5n_span2_sift_shape.csv`, md5 7dd9321f…), built by the teammate on Torch. `main` was fast-forwarded to `track-b` (805ef85) on 6 Dec, so both branches hold the same history.
+**Current best: v5o, public LB 0.92169** (`output/sub/sub_v5o_exactxy.csv`, md5 591cd4ca…) = v5n + same-lap telemetry xy on 399 exact-footage rows. **The final-selection checkbox is on v5o** (the competition allows 1 selection). `main` was fast-forwarded to `track-b` (805ef85) on 6 Dec; later work is committed on `main` only (latest ff576b6).
 
 ---
 
@@ -167,7 +168,9 @@ Then `docs/trackB_log.md` §29–§33 (teammate, 2–4 Dec: v5n and what was clo
 | sess (v5m + A1 session adaptation on test-only laps, §25) | 0.91985 | −0.0003, rejected |
 | wf0 (v5m with path_audio's end refit off, §27) | 0.91991 | −0.0002, rejected |
 | v5n shape-only ablation (v5m + telemetry path shape w = 1, teammate) | 0.92066 | shape alone +0.00054 |
-| **v5n (v5m + `SPAN_MODE=2` + SIFT end features + telemetry path shape w = 1, teammate, trackB_log §29)** | **0.92151** | **Best: +0.00139 over v5m; 143 % of its holdout est-LB (+0.00097).** Check which file the final-selection checkbox is on. |
+| v5n (v5m + `SPAN_MODE=2` + SIFT end features + telemetry path shape w = 1, teammate, trackB_log §29) | 0.92151 | +0.00139 over v5m; 143 % of its holdout est-LB (+0.00097). |
+| **v5o (v5n + exact-footage xy copy, PLAN §14.0)** | **0.92169** | **Best, +0.00018 over v5n (est. +0.0004). Final selection.** |
+| v5p_c3 (v5o + C3 joint per-clip distance scale on unseen rows, PLAN §14.2) | 0.92158 | −0.00011, within noise; submitted on user override (below gate). C3 closed. |
 
 **Lessons.**
 - The est-LB has overstated every audio- and alignment-driven step: they realise about 25–58 % on LB. Test-only laps behave like unseen sessions, with lower aff1 and noisier audio shape.
@@ -230,7 +233,8 @@ Done by the teammate 2–4 Dec: the fine-tuned descriptor, the stress-simulation
 3. **Report and code ZIP** (due 16 Dec), with time reserved before then:
    - Method write-up, results tables from holdout_log, and LB history.
    - Declarations for MegaLoc, PE-core, DINOv2 and Depth Anything V2 Small (used in the §33 pilot; https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf, Apache-2.0), and AI use.
-4. **Before 9 Dec.** Agree the final two selections with the teammate. v5n is the best LB; v5m or the shape-only ablation are the natural second picks.
+4. **Before 9 Dec.** The competition allows **one** final selection: keep v5o unless a later build beats it on public LB (see §11). Confirm with the teammate.
+5. **C2 (chain reconciliation of interior fractions, PLAN §14.2) is the only Codex idea not yet tried.** Opus measured plain averaging at −0.0002, so expect little; skip unless time is left.
 
 ## 9. Open loose ends
 
@@ -258,3 +262,20 @@ Nothing Track A submitted beat v5m. All changes are opt-in flags; defaults repro
 | Local-feature re-ranking (SIFT + F-matrix, `RRG`) | trackB_log §28 | 600 OOF clips: +0.0004, CI includes 0; frame-level top pick within 10 m 79.4 % → 79.8 % | no-go |
 
 What this says: the global descriptor already finds the right stretch of track (the best of the top 8 candidates is within 10 m 98 % of the time), and none of today's cheap signals adds metre-level position. Seen-side gains left are in the 0.0002–0.0005 range each.
+
+## 11. Results of 7–8 Dec (Track A, PLAN §14)
+
+| Item | Where | Result | Status |
+|---|---|---|---|
+| Independent research audits (Opus, Codex) | `docs/audit_research_{opus,codex}.md` | Ideas split: me C1–C3 (Codex), teammate O1–O4 (Opus) | input |
+| Exact-footage xy copy → **v5o** | `analysis/exact_xy_copy.py` | train val s_path 0.987 → 1.000, never worse; 399 of 638 rows; LB **0.92169** | **in production** |
+| C1 CliqueMining fused into A1 | `src/cm_embed.py`, `src/pilot_eval.py`, `hpc/cm_*.sbatch` | pilot (3,022 clips): ml+pe 0.9110, ml+pe+cm 0.9109, cm alone 0.9077 ≈ MegaLoc 0.9079 (same DINOv2+SALAD family) | closed |
+| C3 joint per-clip distance scale (unseen) | `src/drive_match.py` `JSCALE=1`, `hpc/c3_*.sbatch`, `analysis/c3_merge.py` | noisy sim after drive_refine +0.0046 on unseen (clean no harm) → est. +0.0006 LB; LB 0.92158 vs v5o 0.92169 | closed |
+| C2 chain reconciliation | — | not started | optional |
+| O1 interior anchoring fix (teammate idea, val on burst) | `src/anchor_seen.py` | bug fixed; still no gain over path-off | no production change |
+
+**Notes.**
+- A100 nodes on burst never booted on any of the 3 accounts (both A100-1 and A100-2, 7–8 Dec); CPU (n2c48m24) did all the work. CliqueMining embeds ran at ~17–19 img/s on 24 cores.
+- The C3 sim used fold-OOF audio, not LOCO (only on Torch), and the unseen stacker could not be rebuilt on burst, so v5p was a delta on v5o (`c3 − base` refined test rows). The unseen sim again overstated the LB gain.
+- Burst outputs: `/scratch/ss20288/f1/work/c3/` (sim, refine, test builds, `sub/sub_v5p_c3.csv` md5 d635c24d…), `work/pilot/emb_cm_c*` (CliqueMining pilot embeds, deletable).
+
