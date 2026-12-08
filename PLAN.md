@@ -440,7 +440,7 @@ Kaggle closes **9 Dec 23:59**: about 6 submission slots left.
 - **Same-lap telemetry xy on exact-footage rows** (`analysis/exact_xy_copy.py`). Train val: s_path 0.9867 → 0.9999 (2,764 single-donor
   queries), 0.9779 → 1.0000 (315 queries covered only by joined lap-mates); never worse. 399 of 638 test rows copied (the other 239 run
   past the lap's train footage; a partial copy loses, 0.869 vs 0.981). **v5o** = v5n + this, `output/sub/sub_v5o_exactxy.csv`
-  (md5 591cd4ca…), est. +0.0004 LB, validator OK, not submitted. Any later build should re-apply `build` as its last step.
+  (md5 591cd4ca…), est. +0.0004 LB, validator OK. **Public LB 0.92169 (2026-12-07), new best: +0.00018 over v5n (45 % of the estimate).** Any later build should re-apply `build` as its last step.
 
 ### 14.1 Split
 Each track works from **v5n** and produces its own complete submission; neither waits for the other. Ownership by file:

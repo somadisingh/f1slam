@@ -650,6 +650,10 @@ Per-circuit best lag for flow+depth is −0.30/−0.28/−0.08/−0.10/−0.30/�
 
 **Verdict.** Fails both criteria (sd ratio 0.969 vs ≤ 0.70; lag spread 0.22 vs ≤ 0.05). Closed; no L2 rebuild, no LB file. Model declared for the report: Depth Anything V2 Small, https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf (Apache-2.0).
 
+## 34. v5o public score (2026-12-07)
+
+- **v5o public LB 0.92169, new best: +0.00018 over v5n (0.92151).** File `output/sub/sub_v5o_exactxy.csv` (md5 591cd4ca…) = v5n + same-lap telemetry xy copied onto 399 of the 638 exact-footage test rows (`analysis/exact_xy_copy.py`, PLAN §14.0). Estimate was +0.0004, so it realised 45 %, in line with the earlier seen-side factors (0.32–0.68). Any later build re-applies `exact_xy_copy.py build` as its last step and is compared against v5o, not v5n.
+
 ## Running now (claims, so we don't duplicate)
 
 - *Done 2026-12-04:* PLAN §13.1 depth far-pixel yaw features (`f1slam-b7`) — fails the gate, see §33.
