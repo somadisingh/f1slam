@@ -662,6 +662,24 @@ Per-circuit best lag for flow+depth is −0.30/−0.28/−0.08/−0.10/−0.30/�
 - **Drive 9 (comp 9, 110 clips; drive fit Dutch, geometry HMM São Paulo):** m dutch 0.561 / são paulo 0.281 / miami 0.244 (margin 0.28, above every sim margin); votes dutch 0.59 / são paulo 0.24 / miami 0.17. **Dutch, not Miami** → production (drive fit) is right, the −0.011 risk is gone.
 - The other drive-vs-geometry disagreements also side with the drive fit: comps 6, 13, 21 (268 clips) vote Miami 0.83–0.94; comp 15 votes Dutch 0.999. Comps 8 and 11 (148 clips) are weak: votes lean São Paulo (0.65) but m favours Dutch (margins 0.115, 0.098, below the sim minimum). Votes are biased toward São Paulo for Dutch queries: the labelled Dutch pool is only 147 clips vs ~1,750 São Paulo, and even agreed-Dutch comp 5 votes São Paulo 0.71. Left unchanged.
 
+## 36. PLAN §14.3 O4: test-only laps are a different car (2026-12-07) — yes; report material, no build change
+
+`analysis/cockpit_band.py` (Torch CPU, 64-task array ~10 min; output `work/cockpit/cockpit_match.csv`). Per clip: bottom 45 % of 5 frames
+(10…90 % of the clip), per-pixel median (static cockpit stays, scenery washes out), 64×24 RGB, mean-centred cosine. Per seen circuit,
+each clip's best cosine to a train clip: train queries against *other laps* only; test clips against all train clips of the circuit.
+
+| group | n | best cos median [p10] | share below the circuit's train p10 |
+|---|---|---|---|
+| train, other lap | 15,240 | 0.971 [0.937] | 0.10 |
+| test, lap touches train (overlap ≥ 0.995) | 638 | 0.972 [0.940] | 0.08 |
+| test-only laps | 6,470 | **0.477 [0.341]** | **0.84** |
+
+- Holds on every circuit (test-only median 0.32–0.55, train 0.95–0.99). All train laps share one cockpit per circuit; test-only laps don't match it.
+- So the test-only-lap shift (audio +2.25 % long, aff1 0.79 vs 0.91, §14) comes from **other cars/onboards**: different engine note and camera mount.
+  This explains why seen audio steps realise ~50 % of holdout gain on LB and why fine-tuning on test-only pseudo-labels helped (§26).
+- The halo-row feature saturated (same value for all groups), so it gives no mount-height estimate; the vertical-shift search in `frame_align` stays untested.
+- Too late for 9 Dec. Report: train/test domain shift = car identity, not session.
+
 ## Running now (claims, so we don't duplicate)
 
 - *Done 2026-12-04:* PLAN §13.1 depth far-pixel yaw features (`f1slam-b7`) — fails the gate, see §33.

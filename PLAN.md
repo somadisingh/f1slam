@@ -489,6 +489,8 @@ v5o's exact rows stay fixed in every build.
   triples; drive 9 mean-descriptor cosine dutch 0.561 vs são paulo 0.281 / miami 0.244.
 - **O4 (only if time is left). Is the test-only-lap shift a different car?** Cluster clips by the static cockpit band (halo, helmet, mount).
   If test-only laps are other cars, a vertical-shift search in `frame_align` NCC is the fix; too large for 9 Dec, report material.
+  **Done 2026-12-07: yes, other cars** (trackB_log §36, `analysis/cockpit_band.py`). Best cockpit cosine to train: test-only laps
+  0.477 vs train-other-lap 0.971 and test-touching-train 0.972; 84 % of test-only clips fall below the train p10, on every circuit. Report material, no build change.
 
 ### 14.4 Submissions and gate
 - The +0.005 gate rejects every remaining idea (all are +0.0003…+0.002), and both audits show it would have rejected v5m and v5n.
