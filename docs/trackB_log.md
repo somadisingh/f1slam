@@ -654,6 +654,14 @@ Per-circuit best lag for flow+depth is −0.30/−0.28/−0.08/−0.10/−0.30/�
 
 - **v5o public LB 0.92169, new best: +0.00018 over v5n (0.92151).** File `output/sub/sub_v5o_exactxy.csv` (md5 591cd4ca…) = v5n + same-lap telemetry xy copied onto 399 of the 638 exact-footage test rows (`analysis/exact_xy_copy.py`, PLAN §14.0). Estimate was +0.0004, so it realised 45 %, in line with the earlier seen-side factors (0.32–0.68). Any later build re-applies `exact_xy_copy.py build` as its last step and is compared against v5o, not v5n.
 
+## 35. PLAN §14.3 O3: Dutch drive 9 circuit identity from appearance (2026-12-07) — Dutch confirmed, no change, closed
+
+`analysis/drive_identity.py` (Torch CPU, ~2 min; output `work/drive_identity_test.csv`). Frames = MegaLoc PCA-512 from `bundle/a1_features_unseen_and_sim.npz`. Each component is compared with the *other* labelled components of its set: top-5 frame-neighbour votes (v), median best cosine per frame (b), and cosine of mean descriptors (m). Labels: sim = true circuit (`train.csv`); test = components where the yaw drive fit and the old geometry HMM agree.
+
+- **Validation on the sim triples:** votes 33/33 (sim0) and 28/28 (sim1) components correct (3,217 clips); mean descriptor also 61/61, smallest winning margin 0.133.
+- **Drive 9 (comp 9, 110 clips; drive fit Dutch, geometry HMM São Paulo):** m dutch 0.561 / são paulo 0.281 / miami 0.244 (margin 0.28, above every sim margin); votes dutch 0.59 / são paulo 0.24 / miami 0.17. **Dutch, not Miami** → production (drive fit) is right, the −0.011 risk is gone.
+- The other drive-vs-geometry disagreements also side with the drive fit: comps 6, 13, 21 (268 clips) vote Miami 0.83–0.94; comp 15 votes Dutch 0.999. Comps 8 and 11 (148 clips) are weak: votes lean São Paulo (0.65) but m favours Dutch (margins 0.115, 0.098, below the sim minimum). Votes are biased toward São Paulo for Dutch queries: the labelled Dutch pool is only 147 clips vs ~1,750 São Paulo, and even agreed-Dutch comp 5 votes São Paulo 0.71. Left unchanged.
+
 ## Running now (claims, so we don't duplicate)
 
 - *Done 2026-12-04:* PLAN §13.1 depth far-pixel yaw features (`f1slam-b7`) — fails the gate, see §33.
