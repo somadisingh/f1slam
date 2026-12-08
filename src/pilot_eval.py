@@ -17,10 +17,19 @@ VARIANTS = {
     "megaloc": ["emb"], "dino_cls": ["dino_cls"], "dino_mean": ["dino_mean"], "pe_pool": ["pe_pool"],
     "pe_mean": ["pe_mean"], "dino_cat": ["dino_cls", "dino_mean"], "ml+dino": ["emb", "dino_cls"],
     "ml+pe": ["emb", "pe_pool"], "ml+dino+pe": ["emb", "dino_cls", "pe_pool"],
+    # CliqueMining (src/cm_embed.py; parts in <pilot_dir>/emb_cm*/cm_part*.npz), PCA-512 like A1's MegaLoc
+    "cm": ["cm"], "ml+cm": ["emb", "cm"], "ml+pe+cm": ["emb", "pe_pool", "cm"],
 }
 want = sys.argv[5:] or list(VARIANTS)
 
-parts = [np.load(p) for d in sorted(PD.glob("emb_*")) for p in sorted(d.glob("pilot_part*.npz"))]
+parts = [np.load(p) for d in sorted(PD.glob("emb_*")) if not d.name.startswith("emb_cm")
+         for p in sorted(d.glob("pilot_part*.npz"))]
+CMP = {}
+for p in sorted(PD.glob("emb_cm*/cm_part*.npz")):
+    z = np.load(p)
+    o, fi, cmz = z["offsets"], z["frame_idx"], z["cm"]  # read once: z[key] re-reads the array on every access
+    for i, c in enumerate(z["clip_ids"]):
+        CMP[c] = (fi[o[i]:o[i + 1]], cmz[o[i]:o[i + 1]])
 P = {}
 for z in parts:
     off = z["offsets"]
@@ -29,7 +38,7 @@ for z in parts:
         P[c] = {k: v[off[i]:off[i + 1]] for k, v in arrs.items()}
 zz = np.load(A1 / "a1_frames.npz")
 ids, off = zz["clip_ids"], zz["offsets"]
-keep = [i for i, c in enumerate(ids) if c in P]
+keep = [i for i, c in enumerate(ids) if c in P and (not CMP or c in CMP)]
 rows = np.concatenate([np.arange(off[i], off[i + 1]) for i in keep])
 fidx = zz["frame_idx"][rows]
 assert np.array_equal(fidx, np.concatenate([P[ids[i]]["frame_idx"] for i in keep])), "frame mismatch"
@@ -40,7 +49,20 @@ base = dict(clip_ids=ids[keep], split=zz["split"][keep], n_frames=zz["n_frames"]
 feat = {"emb": zz["emb"][rows].astype(np.float32)}
 for k in ("dino_cls", "dino_mean", "pe_pool", "pe_mean"):
     feat[k] = np.concatenate([P[ids[i]][k] for i in keep]).astype(np.float32)
-print(f"pilot: {len(keep)} clips, {len(rows)} frames", flush=True)
+if CMP:
+    assert np.array_equal(fidx, np.concatenate([CMP[ids[i]][0] for i in keep])), "cm frame mismatch"
+    cm = np.concatenate([CMP[ids[i]][1] for i in keep])  # fp16; projected in chunks (8448-d fp32 copies OOM'd a 23 GB node)
+    CMP.clear()
+    tr_rows = np.flatnonzero(base["split"].repeat(lens) == 0)
+    sub = np.sort(np.random.default_rng(0).choice(tr_rows, min(30000, len(tr_rows)), replace=False))
+    S = cm[sub].astype(np.float32)
+    mu = S.mean(0)
+    _, _, Vt = np.linalg.svd(S - mu, full_matrices=False)
+    W = Vt[:512].T.copy()
+    del S, Vt
+    feat["cm"] = np.concatenate([(cm[j:j + 20000].astype(np.float32) - mu) @ W for j in range(0, len(cm), 20000)])
+    del cm
+print(f"pilot: {len(keep)} clips, {len(rows)} frames, cm {'on' if 'cm' in feat else 'off'}", flush=True)
 
 
 def nrm(x):

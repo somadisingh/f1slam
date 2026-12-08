@@ -171,8 +171,20 @@ if _NB or _NS or _TS != 1 or _TK:
     print(f"audio bias: sim x(1+{_NB}), sim shrink '{_NS}', test x{_TS}, test unshrink '{_TK}'", flush=True)
 
 
-def dist_fn(c):
-    v = SPD[c]
+# JSCALE=1 (PLAN 14.2 C3, Codex audit idea 4): the stitcher keeps every frame match (not one median offset per pair)
+# and solves clip starts p_i and distance scales b_i = 1 + e_i jointly: p_i + b_i d_i(t_a) = p_j + b_j d_j(t_b), match
+# sd JS_SM m, prior e_i ~ N(0, JS_SB) (also fixes the global scale, which the drive fit's `a` keeps absorbing).
+# BS[c] = b_c then scales the clip's audio distance and speed everywhere downstream (fit, place, refine, drive_refine).
+JSCALE = os.environ.get("JSCALE", "0") == "1"
+JS_SB, JS_SM = float(os.environ.get("JS_SB", "0.03")), float(os.environ.get("JS_SM", "4"))
+JS_CLIP = float(os.environ.get("JS_CLIP", "0.08"))
+JS_WP = float(os.environ.get("JS_WP", "0.25"))  # match weight n_pair^-JS_WP: a pair counts as n^(1-2 JS_WP) matches
+BS = {}
+
+
+def dist_fn(c, raw=False):
+    b = 1.0 if raw else BS.get(c, 1.0)
+    v = SPD[c] * b
     tt = np.arange(len(v) + 1) * 0.02
     return tt, np.r_[0.0, np.cumsum(v) * 0.02] * KAPPA, v
 
@@ -196,7 +208,7 @@ def stitch(ids):
     dd = np.empty(len(sel))
     for k, c in enumerate(ids):
         m = fclip == k
-        tt, D, _ = dist_fn(c)
+        tt, D, _ = dist_fn(c, raw=True)
         dd[m] = np.interp(ft[m], tt, D)
     nb_j, nb_s = np.zeros((len(X), K), np.int64), np.zeros((len(X), K), np.float32)
     for a in range(0, len(X), 2048):
@@ -236,7 +248,69 @@ def stitch(ids):
             p[mem] = np.linalg.lstsq(M, r, rcond=None)[0]
         if it < 2:
             agg = agg[np.abs(p[agg.j] - p[agg.i] - agg.o) <= RES_MAX]
+    if JSCALE:
+        p = joint_scale(ids, lab, p, agg, dd, qi, qj, fclip)
     return lab, p
+
+
+def joint_scale(ids, lab, p0, agg, dd, qi, qj, fclip):
+    """C3: per-clip distance scales from the kept frame matches (see JSCALE). Sets BS, returns the new starts p."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.linalg import lsqr
+    ci, cj = fclip[qi], fclip[qj]
+    a_, b_ = np.minimum(ci, cj), np.maximum(ci, cj)
+    # orient every match as (i < j): d_i at the i-side frame, d_j at the j-side frame
+    di = np.where(ci < cj, dd[qi], dd[qj])
+    dj = np.where(ci < cj, dd[qj], dd[qi])
+    keep = agg.set_index(["i", "j"])
+    key = pd.MultiIndex.from_arrays([a_, b_])
+    inpair = key.isin(keep.index)
+    a_, b_, di, dj, key = a_[inpair], b_[inpair], di[inpair], dj[inpair], key[inpair]
+    med, mad, npair = (keep.reindex(key)[k].to_numpy() for k in ("o", "mad", "n"))
+    # pair median o = d_i - d_j; drop matches far from their pair's median
+    ok = np.abs((di - dj) - med) <= np.maximum(3 * mad, 5.0)
+    a_, b_, di, dj, npair = a_[ok], b_[ok], di[ok], dj[ok], npair[ok]
+    w = npair ** -JS_WP  # adjacent frames are correlated: a pair counts as about sqrt(n) matches at 0.25
+    p = p0.copy()
+    e_all = np.zeros(len(ids))
+    for comp in np.unique(lab):
+        mem = np.where(lab == comp)[0]
+        if len(mem) < 2:
+            continue
+        loc = np.full(len(ids), -1)
+        loc[mem] = np.arange(len(mem))
+        sel = (loc[a_] >= 0) & (loc[b_] >= 0)
+        if sel.sum() < 3:
+            continue
+        ia, ib, xa, xb, ww = loc[a_[sel]], loc[b_[sel]], di[sel], dj[sel], w[sel]
+        n = len(mem)
+        for _ in range(3):
+            m = len(ia)
+            # unknowns [p (n), e (n)]; row: (p_i - p_j) + e_i d_i - e_j d_j = d_j - d_i ... sign: p_i + (1+e_i) d_i = p_j + (1+e_j) d_j
+            rows = np.repeat(np.arange(m), 4)
+            cols = np.c_[ia, ib, n + ia, n + ib].ravel()
+            vals = (np.c_[np.ones(m), -np.ones(m), xa, -xb] * (ww / JS_SM)[:, None]).ravel()
+            A = csr_matrix((vals, (rows, cols)), shape=(m + n + 1, 2 * n))
+            A = A.tolil()
+            for k in range(n):
+                A[m + k, n + k] = 1.0 / JS_SB
+            A[m + n, 0] = 1e3  # gauge: first clip's start fixed at 0
+            rhs = np.r_[(xb - xa) * ww / JS_SM, np.zeros(n), 0.0]
+            sol = lsqr(A.tocsr(), rhs, atol=1e-10, btol=1e-10, iter_lim=20000)[0]
+            pc, ec = sol[:n], np.clip(sol[n:], -JS_CLIP, JS_CLIP)
+            res = (pc[ia] + (1 + ec[ia]) * xa) - (pc[ib] + (1 + ec[ib]) * xb)
+            good = np.abs(res) <= 3 * JS_SM
+            if good.all():
+                break
+            ia, ib, xa, xb, ww = ia[good], ib[good], xa[good], xb[good], ww[good]
+        # keep the old start frame: shift so the component's mean start is unchanged
+        p[mem] = pc - pc.mean() + p0[mem].mean()
+        e_all[mem] = ec
+    for k, c in enumerate(ids):
+        BS[c] = 1.0 + e_all[k]
+    print(f"[jscale] {len(ids)} clips: e sd {e_all.std():.4f}, |e| p90 {np.quantile(np.abs(e_all), 0.9):.4f}, "
+          f"{(np.abs(e_all) >= JS_CLIP - 1e-9).sum()} clipped", flush=True)
+    return p
 
 
 def fit_component(ids, p, cands):

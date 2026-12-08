@@ -440,7 +440,7 @@ Kaggle closes **9 Dec 23:59**: about 6 submission slots left.
 - **Same-lap telemetry xy on exact-footage rows** (`analysis/exact_xy_copy.py`). Train val: s_path 0.9867 → 0.9999 (2,764 single-donor
   queries), 0.9779 → 1.0000 (315 queries covered only by joined lap-mates); never worse. 399 of 638 test rows copied (the other 239 run
   past the lap's train footage; a partial copy loses, 0.869 vs 0.981). **v5o** = v5n + this, `output/sub/sub_v5o_exactxy.csv`
-  (md5 591cd4ca…), est. +0.0004 LB, validator OK, not submitted. Any later build should re-apply `build` as its last step.
+  (md5 591cd4ca…), est. +0.0004 LB. **Public LB 0.92169 (2026-12-08), new best, +0.00018 over v5n; final-selection checkbox on v5o.** Any later build should re-apply `build` as its last step.
 
 ### 14.1 Split
 Each track works from **v5n** and produces its own complete submission; neither waits for the other. Ownership by file:
@@ -458,6 +458,16 @@ v5o's exact rows stay fixed in every build.
 - **C1. CliqueMining descriptor fused into A1** (Codex idea 2, +0.0006, range −0.0005…+0.002, 3–5 h). Frozen weights (github.com/serizba/cliquemining;
   declare in the report). Pilot on the 4-track backbone pilot set with the fixed MegaLoc+PE fusion; stop if only coarse recall improves
   (top-8 already has a frame within 10 m on 98 % of queries). Pass → full A1 embed (A100, 6643 account) → v5n rebuild.
+  *Status 2026-12-08 02:20 UTC:* `src/cm_embed.py` (no Lightning; repo modules + local DINOv2 hub) loads the README's Drive checkpoint
+  with all keys matched (8448-d; same DINOv2-B + SALAD architecture as MegaLoc, so errors may be correlated). `src/pilot_eval.py` has
+  `cm`, `ml+cm`, `ml+pe+cm` (cm reduced by PCA-512); `hpc/cm_pilot.sbatch`. On burst: repo `ext/cliquemining`, hub `ext/dinov2_hub`,
+  weights `ext/cliquemining_weights.ckpt` (352 MB). Pilot jobs 64426/64447/64448/64642–64645 (all 3 accounts, both A100 partitions)
+  queued; every A100 node boot has failed so far (64426: 5 restarts). Baseline to beat on the pilot: ml+pe 0.9110 (megaloc 0.9079).
+  Eval once embeds exist: `cd repo; ../env/bin/python -u -I src/pilot_eval.py ../work/a1_megaloc ../work/pilot ../data ../splits/folds.csv ml+pe cm ml+cm ml+pe+cm`.
+  **Result 2026-12-08 03:25 UTC: fails, closed.** A100s never booted, so the 135,077 pilot frames were embedded on CPU (fp32, ~17 img/s,
+  12-task array `hpc/cm_pilot_cpu.sbatch`), eval one variant per job (`hpc/cm_eval.sbatch`; fixed a per-clip npz re-read that OOM'd).
+  Same 3,022 clips: ml+pe **0.9110**, ml+pe+cm 0.9109, ml+cm 0.9081, cm alone 0.9077 (megaloc alone 0.9079). CliqueMining matches MegaLoc
+  alone and adds nothing on top of it (same DINOv2+SALAD family, correlated errors). No full A1 embed.
 - **C2. Reconcile interior fractions across exact test↔test chains** (Codex idea 3, +0.0003, −0.0004…+0.001, 2–4 h). After the stacker,
   fit one monotone timeline per chain (`preds/test_chains/chains_test.csv`) to the final interior estimates, keeping each clip's own shape
   correction. Test on linked OOF clips without train anchors, lap-paired CI. Caution: Opus measured plain trajectory averaging on 6,270
@@ -465,9 +475,30 @@ v5o's exact rows stay fixed in every build.
 - **C3. Joint per-clip distance scale on unseen drives** (Codex idea 4, +0.0004, −0.0007…+0.0015, 4–6 h). In `drive_match.py` keep the
   separate frame matches per pair (not one median offset) and fit a regularised scale per clip with its start. Test on both simulated
   triples, clean and perturbed audio, through pseudo-refinement and the unseen stacker.
-- **Checks (Codex):** (a) Kaggle final-selection checkbox is on v5n (md5 7dd9321f…), 10 min, **today**; (b) protected 638 rows vs actual
-  donor coverage, 20 min (v5o: 399 of the 638 copy cleanly from same-lap telemetry, 239 run past the train footage); (c) lagged yaw samples clamped at clip boundaries in the unseen fit (`drive_match.py:259–276`), 30 min.
-
+  *Status 2026-12-08 04:10 UTC:* built as `JSCALE=1` in `src/drive_match.py` (`joint_scale`: every kept frame match gives
+  p_i + (1+e_i) d_i = p_j + (1+e_j) d_j, sparse LSQ per component, prior e ~ N(0, JS_SB), match sd JS_SM 4 m, pair weight n^-0.25,
+  |e| ≤ 0.08; `BS[c]` scales the clip's audio distance and speed downstream). Synthetic check: recovers relative scales (corr 0.81).
+  Noisy sim on burst (`hpc/c3_sim.sbatch`; **fold-OOF audio instead of LOCO**, which is on Torch only; noise lap 2 % / clip 3 %, LOO
+  yaw lags, REFINE=1), drive stage, both triples, seeds 0 / 1: base 0.8614 / 0.8632; JS_SB .02 0.8752 / 0.8745; .03 0.8745 / 0.8751;
+  .03 with weight n^-0.5 0.8737 / 0.8726; .05 0.8524 / 0.8717 (unstable, many clipped). The gain is span (s_span 0.72–0.76 → 0.79–0.82).
+  After `drive_refine` (aud12_fit r2 w1.0, `hpc/c3_refine.sbatch`, holdout clips' speeds from `test_speed.npz` split 0): noisy
+  seed 0 base 0.9073 / SB .02 0.9098 / SB .03 0.9120; seed 1 0.9058 / 0.9124 / 0.9103; clean audio 0.9106 / 0.9120 (no harm).
+  Mean noisy gain +0.0046 on unseen → about +0.0006 LB (unseen is 3/23 circuits). Chosen SB .02.
+  *Test build 2026-12-08* (`hpc/c3_test.sbatch`, ran on n2c48m24; the A100 copies on all 3 accounts never left CONFIGURING):
+  test jscale e sd 0.028, |e| p90 0.053, 115 of 3332 clipped. The unseen stacker (LOCO, Torch) cannot be rebuilt on burst, so
+  `analysis/c3_merge.py` adds (c3 − base) refined test rows to v5o's unseen rows: 3331 of 3332 moved (1 kept, seam), median
+  |Δstart| 0.00033 lap, mean |Δspan| 0.00106 lap; circuits unchanged, no wrap flips, ids match. Output on burst
+  `work/c3/sub/sub_v5p_c3.csv` (md5 d635c24d…). **Below the +0.005 / +0.003 gate** (estimate +0.0006 LB, sim on fold-OOF audio,
+  stacker untested): submit only on user override + teammate agreement.
+  *LB 2026-12-08 (user override):* `sub_v5p_c3.csv` **0.92158** vs v5o 0.92169 (−0.00011, within noise; the sim's +0.0006 did not
+  show). **C3 closed.** Final selection stays on v5o.
+- **Checks (Codex):** (a) Kaggle final-selection checkbox on v5n (md5 7dd9321f…): user to check (Kaggle not signed in on Edge).
+  (b) **Done 2026-12-08, passes.** 237 of the 638 protected rows have an end outside the same-lap train footage as rebuilt by
+  `splits/folds.csv` (154 by > 60 m), but the pipeline's independent estimates agree with their frozen labels about as well as on fully
+  covered rows (path_audio ends: median |Δstart| 1.6 m vs 0.8 m, |Δend| 1.5 vs 0.9; stacker 2.1 vs 1.4). So the labels are sound and the
+  gap is in the lap reconstruction (the copied footage sits in clips that `folds.csv` puts in other laps). It also caps v5o at 399 rows.
+  (c) **Closed by inspection.** With lag dx = 0.07–0.30 s, only yaw samples in a clip's first dx seconds read a clamped position
+  (about 1–3 % of samples, each off by at most v·dx); not worth a sim run.
 ### 14.3 Teammate (Opus's ideas)
 - **O1. Interior anchoring fix** (Opus idea 2). **Done 2026-12-08, closed: bug real, no production change.** The bug is confirmed: inside
   points moved by (anchor − shape model) from their own fraction. Fixed in `src/anchor_seen.py`, inside points now go to the anchor fraction.
