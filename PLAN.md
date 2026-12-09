@@ -482,6 +482,7 @@ v5o's exact rows stay fixed in every build.
   Note: on the v5m stacker base the partial-clip anchor gain is +0.0017, down from §21's +0.0046 on the v4r base.
 - **O2. Lap-vote A1 in a full v5n rebuild** (Opus idea 3, `LAPDEDUP=1 LAPBIN=25`, +0.0001…+0.0004, 5–7 h). A1 OOF +0.0002…+0.0004
   (§27); A1 gains have realised 0.84–1.5× on LB. Paired OOF/holdout vs v5n with `addon_eval.py`.
+  **Done 2026-12-09, fails the gate:** OOF +0.00007 [−0.00007, +0.00022], holdout −0.00010 [−0.00037, +0.00019] vs v5n (trackB_log §37). v5o stays.
 - **O3. Dutch "drive 9" identity** (Opus check 3, <1 h, guards −0.011 LB). 110 clips, lowest yaw-fit gain, 24 % prefer a shift > 40 m.
   Compare the drive's mean MegaLoc/PE descriptor to the other Dutch and Miami components; validate the method on the simulated triples.
   Re-examine only if it clusters with Miami.

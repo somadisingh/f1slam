@@ -680,6 +680,22 @@ each clip's best cosine to a train clip: train queries against *other laps* only
 - The halo-row feature saturated (same value for all groups), so it gives no mount-height estimate; the vertical-shift search in `frame_align` stays untested.
 - Too late for 9 Dec. Report: train/test domain shift = car identity, not session.
 
+## 37. PLAN §14.3 O2: lap-vote A1 (`LAPDEDUP=1 LAPBIN=25`) in a full v5n rebuild (2026-12-09) — fails the gate, v5o stays
+
+Rebuild on Torch `work/o2` (copy of `work/v5m_torch` + the v5n add-ons): teammate's `A1_mlpe_chain_pp_lap25` oof/holdout/test (release
+`a1-mlpe-lap25`) → path_audio → frame_align seg1/2/4 (180 tasks; one Qatar chunk ran on a slow node and was re-split 9- then 27-way) →
+end_stack SPAN_MODE=2 + SIFT → path_shape_tel w=1 → post.sh with the v5m anchor rows → `exact_xy_copy.py build` (run on Torch in `work/o2/xy`).
+Test A1 input: lap25 on seen rows, old values kept on unseen (3,332), exact (638) and overlap-copy rows (520, proxy for the burst-only overlap_test.csv).
+
+| set | v5n | O2 | delta [paired 95 % CI] |
+|---|---|---|---|
+| OOF (13,066) | 0.94007 | 0.94014 | +0.00007 [−0.00007, +0.00022]; folds +0.00024 / +0.00016 / −0.00017 / +0.00011 / +0.00006 |
+| holdout (2,174) | 0.93974 | 0.93964 | −0.00010 [−0.00037, +0.00019] |
+
+- Fails §14.4 (CI includes 0 and holdout drops). The A1-level gain (+0.0002/+0.0003, §27) is mostly absorbed by frame_align + the stacker.
+- Candidate `output/sub/sub_v5p_lap25_exactxy.csv` (md5 c142cbae…, not committed): vs v5o it changes 5,951 seen rows (median fraction shift
+  0.00015, p90 0.00044); anchor 519 rows and exact rows identical to v5o; no track changes. Not submitted as a final selection; v5o stays.
+
 ## Running now (claims, so we don't duplicate)
 
 - *Done 2026-12-04:* PLAN §13.1 depth far-pixel yaw features (`f1slam-b7`) — fails the gate, see §33.
