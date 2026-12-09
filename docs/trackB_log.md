@@ -694,7 +694,9 @@ Test A1 input: lap25 on seen rows, old values kept on unseen (3,332), exact (638
 
 - Fails §14.4 (CI includes 0 and holdout drops). The A1-level gain (+0.0002/+0.0003, §27) is mostly absorbed by frame_align + the stacker.
 - Candidate `output/sub/sub_v5p_lap25_exactxy.csv` (md5 c142cbae…, not committed): vs v5o it changes 5,951 seen rows (median fraction shift
-  0.00015, p90 0.00044); anchor 519 rows and exact rows identical to v5o; no track changes. Not submitted as a final selection; v5o stays.
+  0.00015, p90 0.00044); anchor 519 rows and exact rows identical to v5o; no track changes. Not a final selection; v5o stays.
+- **Public LB 0.92140** (user-reported, 2026-12-09): −0.00029 vs v5o (0.92169). Confirms the gate; worse than the holdout
+  estimate (−0.00008). Lap-vote A1 is closed.
 
 ## Running now (claims, so we don't duplicate)
 
