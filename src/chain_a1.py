@@ -1,18 +1,15 @@
 """Chain decoding for A1: clips that share exact footage (same lap, known frame offsets) are decoded as one longer
 virtual clip, then each member reads its fraction_start / fraction_end / six points off the chain trajectory.
 
-Links: work/overlap/pairs_same.csv (clip_a, clip_b, offset: frame t of a <-> frame t + offset of b). Components are
-built separately among train clips (validation; linked train clips share a lap, hence a fold, so the cached kNN
-already excludes their own lap) and among test clips (test chains never include train clips: those are handled by
-the overlap branch, which takes priority in make_submission).
+Links: pairs_same.csv from src/overlap_match.py (clip_a, clip_b, offset: frame t of a <-> frame t + offset of b).
+Components are built separately among OOF train clips (linked train clips share a lap, hence a fold, so the cached kNN
+already excludes their own lap), holdout clips and test clips (test chains never include train clips).
 Super-clip: every member's sampled frames shifted onto the chain timeline, sorted, near-duplicates (< 0.02 s apart)
-dropped; decoded with a1_hmm.decode_clip (same P, incl. REFINE); the chain's track = argmax chain likelihood.
-Validation: OOF clips in train chains, scored before (single-clip A1) and after; printed track-weighted.
-Usage: env/bin/python -u -I src/chain_a1.py <emb_dir> <data_dir> <a1_pred_dir> <pairs_same.csv> <out_dir> <desc>
-       <workers> [P overrides k=v ...]
+dropped; decoded with a1_hmm.decode_clip; the chain's track = argmax chain likelihood. Every member reads its start,
+end and six path points off the chain's Viterbi trajectory.
+Usage: python -u -I src/chain_a1.py <emb_dir> <data_dir> <a1_pred_dir> <pairs_same.csv> <out_dir> [workers]
 Writes <out_dir>/{oof,holdout,test}.parquet (= a1_pred_dir's with chain members overridden) and eval_oof.csv.
 """
-import os
 import sys
 import time
 from collections import defaultdict, deque
@@ -53,12 +50,9 @@ def components(pairs, allowed):
 
 def build(comps, ci, z, kn):
     """Super-clip arrays for the decoder."""
-    return build_arrays(comps, ci, z["offsets"], z["frame_idx"], z["n_frames"], kn["nbr_track"], kn["nbr_frac"],
-                        kn["nbr_sim"], kn.get("nbr_lap"))
-
-
-def build_arrays(comps, ci, off_all, fidx_all, nfr, NT, NF, NS, NL=None):
-    off, fidx, nframes, nt, nf, ns, nl = [0], [], [], [], [], [], []
+    off_all, fidx_all, nfr = z["offsets"], z["frame_idx"], z["n_frames"]
+    NT, NF, NS = kn["nbr_track"], kn["nbr_frac"], kn["nbr_sim"]
+    off, fidx, nframes, nt, nf, ns = [0], [], [], [], [], []
     for comp in comps:
         rows, t = [], []
         for c, p in comp.items():
@@ -71,18 +65,13 @@ def build_arrays(comps, ci, off_all, fidx_all, nfr, NT, NF, NS, NL=None):
         keep = np.r_[True, np.diff(t) >= 1]  # < 0.02 s apart -> same instant
         rows, t = rows[keep], t[keep]
         fidx.append(t); nt.append(NT[rows]); nf.append(NF[rows]); ns.append(NS[rows])
-        if NL is not None:
-            nl.append(NL[rows])
         nframes.append(max(p + nfr[ci[c]] for c, p in comp.items()))
         off.append(off[-1] + len(rows))
-    out = dict(off=np.array(off), fidx=np.concatenate(fidx), nframes=np.array(nframes), nt=np.concatenate(nt),
-               nf=np.concatenate(nf), ns=np.concatenate(ns))
-    if NL is not None:
-        out["nl"] = np.concatenate(nl)
-    return out
+    return dict(off=np.array(off), fidx=np.concatenate(fidx), nframes=np.array(nframes), nt=np.concatenate(nt),
+                nf=np.concatenate(nf), ns=np.concatenate(ns))
 
 
-def member_preds(comps, res, z, ci, maps, path=None):
+def member_preds(comps, res, z, ci, maps):
     out = {}
     for j, comp in enumerate(comps):
         o = res[j]
@@ -90,12 +79,12 @@ def member_preds(comps, res, z, ci, maps, path=None):
             continue
         k = max(o, key=lambda k: o[k]["ll"])
         d = o[k]
-        tt, pp, pr, L = d["tt"], d["pp"], d["pr"], d["L"]
+        tt, pv, L = d["tt"], d["pv"], d["L"]
         fr, xy, _ = maps[TRACKS[k]]
         for c, p in comp.items():
             s0, T = p / 50.0, z["n_frames"][ci[c]] / 50.0
-            fs, fe = np.interp(s0, tt, pp) / L, np.interp(s0 + T, tt, pp) / L
-            f6 = np.interp(s0 + QS * T, tt, pp if (path or os.environ.get("CHAIN_PATH")) == "pp" else pr) / L
+            fs, fe = np.interp(s0, tt, pv) / L, np.interp(s0 + T, tt, pv) / L
+            f6 = np.interp(s0 + QS * T, tt, pv) / L
             r = dict(track=TRACKS[k], fraction_start=fs, fraction_end=fe)
             for q, f in zip(QS, f6):
                 r[f"f{int(q * 100)}"] = f
@@ -125,17 +114,12 @@ def evaluate(pred, tr, tel, L, label):
 
 def main():
     E, DATA, A1, PAIRS, OUT = map(Path, sys.argv[1:6])
-    desc, workers = sys.argv[6], int(sys.argv[7])
-    for kv in sys.argv[8:]:
-        k, v = kv.split("=")
-        P[k] = type(P[k])(v)
+    workers = int(sys.argv[6]) if len(sys.argv) > 6 else 11
     OUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    zz, kk = np.load(E / "a1_frames.npz"), np.load(E / f"a1_knn_{desc}.npz")  # read only what is needed, once
+    zz, kk = np.load(E / "a1_frames.npz"), np.load(E / "a1_knn_emb.npz")  # read only what is needed, once
     z = {k: zz[k] for k in ("clip_ids", "split", "offsets", "frame_idx", "n_frames", "frame_track")}
     kn = {k: kk[k] for k in ("nbr_track", "nbr_frac", "nbr_sim", "clip_fold")}
-    if P["LAPDEDUP"]:
-        kn["nbr_lap"] = np.load(os.environ["A1_LAPFILE"])["nbr_lap"]
     ids, split, cfold = z["clip_ids"], z["split"], kn["clip_fold"]
     ci = {c: i for i, c in enumerate(ids)}
     maps = load_maps(DATA)
@@ -148,7 +132,7 @@ def main():
     print(f"chains: OOF {len(comps_tr)} ({sum(map(len, comps_tr))} clips), test {len(comps_te)} "
           f"({sum(map(len, comps_te))} clips), {time.time() - t0:.0f}s", flush=True)
     G.clear()
-    G.update(maps=maps, prof=speed_profiles(DATA, maps, seen), TRAJ=True, Lk=np.array([maps[t][2] for t in TRACKS]),
+    G.update(maps=maps, prof=speed_profiles(DATA, maps, seen), TRAJ=True,
              B_all=sum(int(np.ceil(maps[t][2] / P["BIN"])) for t in seen))
     preds = {}
     for name, comps in (("oof", comps_tr), ("holdout", comps_ho), ("test", comps_te)):
@@ -159,10 +143,7 @@ def main():
         print(f"  decoded {name} chains, {time.time() - t0:.0f}s", flush=True)
     cols = ["track", "fraction_start", "fraction_end"] + [f"f{int(q * 100)}" for q in QS] + \
         [f"{a}{j}" for j in range(1, 7) for a in "xy"]
-    ch_all = pd.DataFrame.from_dict(preds, orient="index")[cols]
-    if os.environ.get("CHAIN_PATH") == "single":  # chain start / end, each clip's own path points
-        cols = ["track", "fraction_start", "fraction_end"]
-    ch = ch_all
+    ch = pd.DataFrame.from_dict(preds, orient="index")[cols]
     tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
     tel = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "t_s", "x_m", "y_m"])
     L = {t: maps[t][2] for t in TRACKS}

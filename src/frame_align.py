@@ -1,20 +1,18 @@
 """Fine frame alignment of seen-circuit clips to other laps' frames (positions from telemetry).
 
-Per query clip (track known, A1 start/end as the initial guess, audio distance shape D(t)): positions of its frames are
-modelled as p(k) = p0 + dl + b * sc * D(k), p0 = A1 start, sc = A1 span / D(T), dl in +-30 m, b in 0.96..1.04.
-For every train clip of the track covering the stretch (other laps only), the NCC between the query's frame thumbnails
-(src/thumbs.py: 96x24 gray scenery band) and that lap's frames, interpolated at p(k) and averaged over k, gives a
-surface S_lap(dl, b). Laps are ranked by their best value (same car / same camera -> high); the mean surface of the
-top-K laps is maximised -> aligned start (p0 + dl) and end. Results for several K are written; blending with A1 and the
-choice of K are done on OOF (analysis/align_eval.py).
+Per query clip (track known, A1 start/end as the initial guess, audio distance shape D(t)) and per end, a window of
+SEG seconds: positions of its frames are modelled as p(k) = p_end + dl + b * sc * (D(k) - D(k_end)), sc = A1 span / D(T),
+dl in +-30 m, b in 0.96..1.04. For every train clip of the track covering the stretch (other laps only), the NCC
+between the query's frame thumbnails (src/thumbs.py: 96x24 gray scenery band) and that lap's frames, interpolated at
+p(k) and averaged over k, gives a surface S_lap(dl, b). Laps are ranked by their best value (same car / same camera ->
+high); the mean surface of the top-K laps is maximised -> aligned start and end. Results for several K become stacker
+features (src/end_stack.py).
 Database exclusions: OOF queries (fold >= 0) skip their own lap and all holdout laps; holdout queries skip all
 holdout laps; test queries use every train clip.
-Usage: python -u -I src/frame_align.py <data_dir> <thumbs_dir> <out_dir> <track> <chunk k> <n chunks>
-env OOF_CSV, HO_PARQUET, TEST_CSV, SPEED_OOF, SPEED_TEST (defaults under /scratch/pa2753/f1), QSTEP (3),
-    SEG (seconds; > 0 = separate start / end windows, each with its own offset and local scale),
-    QPTS (1: with SEG, also windows at the six path-point times -> fq{i}_k{K})
+Usage: python -u -I src/frame_align.py <data_dir> <thumbs_dir> <a1_dir> <oof_speed.npz> <test_speed.npz> <seg_s>
+                                       <out_dir> <track> <chunk k> <n chunks>
+  a1_dir: a1_oof.csv, a1_holdout.parquet, a1_test.csv (src/a1_rows.py)
 """
-import os
 import sys
 import time
 from pathlib import Path
@@ -23,20 +21,12 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from speed_from_map import resample  # noqa: E402
+from submission import track_length  # noqa: E402
 
-DATA, TD, OUT, T = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
-CK, NCK = int(sys.argv[5]), int(sys.argv[6])
-R = Path("/scratch/pa2753/f1")
-OOF_CSV = os.environ.get("OOF_CSV", str(R / "bundle/a1_oof_predictions_v2.csv"))
-HO_PQ = os.environ.get("HO_PARQUET", str(R / "bundle/v3_bundle/a1_v3_refine2/holdout.parquet"))
-TEST_CSV = os.environ.get("TEST_CSV", str(R / "preds/sub/sub_v4c_drive_refine.csv"))
-SP_OOF = os.environ.get("SPEED_OOF", str(R / "preds/audio_speed/speed_folds.npz"))
-SP_TEST = os.environ.get("SPEED_TEST", str(R / "preds/audio_speed/test_speed.npz"))
-QSTEP = int(os.environ.get("QSTEP", 3))
-SEG = float(os.environ.get("SEG", "0"))  # > 0: align start and end separately on windows of SEG seconds
-QPTS = os.environ.get("QPTS", "0") == "1"  # with SEG: also windows centred on the six path-point times (0.25..0.75 T)
-QS6 = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
+DATA, TD, A1 = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+SP_OOF, SP_TEST, SEG, OUT, T = sys.argv[4], sys.argv[5], float(sys.argv[6]), Path(sys.argv[7]), sys.argv[8]
+CK, NCK = int(sys.argv[9]), int(sys.argv[10])
+QSTEP = 2  # every 2nd frame of a window
 KS = (1, 3, 5, 10, 20)
 DL = np.arange(-30, 30.01, 0.5)
 BS = np.round(np.arange(0.96, 1.0401, 0.005), 4)
@@ -59,29 +49,24 @@ def norm(x):
     return x
 
 
-L = resample(DATA, T)[1]
+L = track_length(DATA, T)
 tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
 fo = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id")
 lap = fo.lap_id.astype(str)
 fold = fo.fold
 
 # ---------------- queries
-oof = pd.read_csv(OOF_CSV).set_index("clip_id")
+oof = pd.read_csv(A1 / "a1_oof.csv").set_index("clip_id")
 oof = oof[(oof.fold >= 0) & (oof.track == T)]
-ho = pd.read_parquet(HO_PQ)
+ho = pd.read_parquet(A1 / "a1_holdout.parquet")
 ho = ho[ho.track == T]
-te = pd.read_csv(TEST_CSV).set_index("clip_id")
+te = pd.read_csv(A1 / "a1_test.csv").set_index("clip_id")
 te = te[te.track == T]
 Q = [(c, "oof", r.fraction_start, r.fraction_end) for c, r in oof.iterrows()] + \
     [(c, "ho", r.fraction_start, r.fraction_end) for c, r in ho.iterrows()] + \
     [(c, "test", r.fraction_start, r.fraction_end) for c, r in te.iterrows()]
 Q = sorted(Q)[CK::NCK]
-sp_oof, sp_ho, sp_te = load_speed(SP_OOF), load_speed(SP_TEST, 0), load_speed(SP_TEST, 1)
-if os.environ.get("SHAPE") == "tel":  # debug: telemetry speed as the distance shape for OOF / holdout queries
-    _t = pd.read_csv(DATA / "train_telemetry.csv", usecols=["clip_id", "speed_mps"])
-    _v = {c: g.speed_mps.to_numpy(np.float64) for c, g in _t[_t.clip_id.isin([q for q, *_ in Q])].groupby("clip_id")}
-    sp_oof = {c: v for c, v in _v.items()}
-    sp_ho = dict(sp_oof)
+sp_oof, sp_ho, sp_te = load_speed(SP_OOF), load_speed(SP_TEST, 0), load_speed(SP_TEST, 1)  # test npz: split 0 = holdout
 
 # ---------------- database: train clips of the track
 ids = tr.index[tr.track == T]
@@ -120,16 +105,8 @@ for qi, (q, role, fs, fe) in enumerate(Q):
     sc = span / D[n - 1]
     p0 = fs * L
     pe = p0 + span
-    if SEG > 0:  # separate short windows at the start and the end: the audio shape error over 2 s is tiny
-        nf = min(n, int(SEG * 50))
-        segs = [(np.arange(0, nf, QSTEP), p0, 0.0), (np.arange(n - nf, n, QSTEP), pe, D[n - 1])]
-        if QPTS:  # window around frame kq; base = audio-shape position there, d0 = D[kq] so the offset is the position
-            for qf in QS6:  # not "q": that is the query clip id, used below for the own-lap exclusion
-                kq = min(n - 1, int(round(qf * n)))
-                a0, a1 = max(0, kq - nf // 2), min(n, kq + nf // 2)
-                segs.append((np.arange(a0, a1, QSTEP), p0 + sc * D[kq], D[kq]))
-    else:
-        segs = [(np.arange(0, n, QSTEP), p0, 0.0)]
+    nf = min(n, int(SEG * 50))  # separate short windows at the start and the end: the audio shape error is tiny there
+    segs = [(np.arange(0, nf, QSTEP), p0, 0.0), (np.arange(n - nf, n, QSTEP), pe, D[n - 1])]
     grids = [base + DL[:, None, None] + (sc * BS)[None, :, None] * (D[ks] - d0)[None, None, :] for ks, base, d0 in segs]
     lo = min(g.min() for g in grids) - 3
     hi = max(g.max() for g in grids) + 3
@@ -176,18 +153,10 @@ for qi, (q, role, fs, fe) in enumerate(Q):
                 surf = np.mean([surfs[si][i] for i in orders[si][:K]], 0)
                 i, b = np.unravel_index(surf.argmax(), surf.shape)
                 res.append((DL[i], BS[b], float(surf.max() - np.median(surf))))
-            if SEG > 0:
-                st, en = p0 + res[0][0], pe + res[1][0]
-            else:
-                st = p0 + res[0][0]
-                en = st + sc * res[0][1] * D[n - 1]
-            rec[f"fs_k{K}"] = (st / L) % 1
-            rec[f"fe_k{K}"] = (en / L) % 1
+            rec[f"fs_k{K}"] = ((p0 + res[0][0]) / L) % 1
+            rec[f"fe_k{K}"] = ((pe + res[1][0]) / L) % 1
             rec[f"pk_k{K}"] = res[0][2]
-            rec[f"pke_k{K}"] = res[1][2] if SEG > 0 else res[0][2]
-            for i in range(2, ns):
-                rec[f"fq{i - 2}_k{K}"] = ((segs[i][1] + res[i][0]) / L) % 1
-                rec[f"pq{i - 2}_k{K}"] = res[i][2]
+            rec[f"pke_k{K}"] = res[1][2]
     rows.append(rec)
     if qi % 50 == 0:
         print(f"  {qi}/{len(Q)} ({time.time() - t0:.0f} s)", flush=True)

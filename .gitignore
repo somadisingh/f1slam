@@ -13,5 +13,9 @@ __pycache__/
 *.pt
 *.tar
 *.tar.gz
-output/research/*/search_raw/
 CV_Project_5.pdf
+# local downloads and scratch (release assets, burst uploads)
+releases/
+work/
+/sub_*.csv
+output/

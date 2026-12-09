@@ -6,7 +6,7 @@ image; the cockpit/helmet below is identical across a driver's clips), then
   thumb  : band resized to 16x8 uint8 (for alignment verification)
 Shard k of n over the sorted list of all clips. Output: <out>/shard_<k>.npz with
   clip_ids (str), split (0 train / 1 test), offsets (int64, len n_clips+1), dhash (uint64), thumb (uint8 N x 8 x 16)
-Usage: env/bin/python -u -I src/frame_index.py <data_dir> <out_dir> <k> <n> <workers>
+Usage: python -u -I src/frame_index.py <data_dir> <out_dir> <k> <n> <workers>
 """
 import sys
 import time

@@ -1,11 +1,11 @@
-"""PE-core-L/14 descriptors for every clip (train + test), to fuse with MegaLoc in A1 (pilot: src/pilot_eval.py).
+"""PE-core-L/14 descriptors for every clip (train + test), to fuse with MegaLoc in A1 (src/fuse_pe.py).
 
 Same frames and band as src/a1_embed.py (frames 0, 10, 20, ...; 644x362, top 168 rows). Per frame: the model's pooled
 head output (attention pool), L2-normalised, fp16. Work queue: parts of PART clips over the sorted clip list; a part
 is claimed with an O_EXCL lock file (claims older than STALE s are retaken) and written atomically, so any number of
 processes on any nodes can run at once and a restarted job resumes.
 Output <out>/pe_part{j:03d}.npz: clip_ids, offsets, frame_idx, pe_pool.
-Usage: env/bin/python -u -I src/pe_embed.py <data_dir> <out_dir> <workers> [start_part]
+Usage: python -u -I src/pe_embed.py <data_dir> <out_dir> <workers> [start_part]
 """
 import os
 import sys

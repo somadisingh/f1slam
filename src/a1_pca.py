@@ -7,7 +7,7 @@ Labels per sampled train frame: track id and the telemetry track_fraction at sam
 (clipped to the last sample).
 Output <emb_dir>/a1_frames.npz: clip_ids, split, n_frames, offsets, frame_idx, emb (fp16 N x D), cls (fp16 N x 768),
   pca_mean, pca_comp, frame_track (int16, -1 for test), frame_frac (float32, nan for test).
-Usage: env/bin/python -u -I src/a1_pca.py <emb_dir> <data_dir> [D=512]
+Usage: python -u -I src/a1_pca.py <emb_dir> <data_dir> [D=512]
 """
 import sys
 import time

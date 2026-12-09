@@ -5,7 +5,7 @@ validate(df, sample) raises ValueError listing every problem:
   - track in the 23 circuits that appear in the data (never 2025_saudi_arabian), NFC-normalised;
   - fraction_start / fraction_end numeric within [0, 1]; no empty fields;
   - path points numeric (NaN allowed by the rules but costs the path score -> reported as a warning).
-write(df, sample, path) normalises, validates and writes.
+write(df, sample, path) normalises, validates and writes. fix_seam(df) moves rows that cross the lap line.
 CLI: python -I src/submission.py <submission.csv> <sample_submission.csv>
 """
 from __future__ import annotations
@@ -23,6 +23,8 @@ TRACKS = [
     "2025_qatar", "2025_singapore", "2025_spanish", "2025_são_paulo", "2025_united_states",
 ]
 TRACKS = [unicodedata.normalize("NFC", t) for t in TRACKS]
+
+
 def track_csv(data_dir, track: str):
     """Path of tracks/<track>.csv whatever Unicode form the filesystem stored (HPC: NFD 'são_paulo')."""
     from pathlib import Path
@@ -31,6 +33,12 @@ def track_csv(data_dir, track: str):
         if unicodedata.normalize("NFC", p.stem) == unicodedata.normalize("NFC", track):
             return p
     raise FileNotFoundError(f"no map for {track} in {d}")
+
+
+def track_length(data_dir, track: str) -> float:
+    """Length (m) of the map polyline, first point to last (not closed)."""
+    xy = pd.read_csv(track_csv(data_dir, track))[["x_m", "y_m"]].to_numpy()
+    return float(np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))[-1])
 
 
 PATH_COLS = [c for k in range(1, 7) for c in (f"x{k}", f"y{k}")]
@@ -75,6 +83,20 @@ def validate(df: pd.DataFrame, sample: pd.DataFrame) -> list[str]:
     if errs:
         raise ValueError("; ".join(errs))
     return warns
+
+
+def fix_seam(d: pd.DataFrame, eps: float = 1e-5) -> pd.DataFrame:
+    """Train clips never cross the lap line (0 of 15,240 have fraction_end < fraction_start) and the metric compares raw
+    fractions, so a row that crosses it loses its start and span terms. Move each crossing row to the side holding most
+    of it, keeping its span; path points unchanged."""
+    d = d.copy()
+    for i in d.index[d.fraction_end < d.fraction_start]:
+        a, b = 1 - d.at[i, "fraction_start"], d.at[i, "fraction_end"]  # before / after the line
+        if b >= a:
+            d.at[i, "fraction_start"], d.at[i, "fraction_end"] = eps, min(a + b + eps, 1 - eps)
+        else:
+            d.at[i, "fraction_start"], d.at[i, "fraction_end"] = max(1 - eps - (a + b), eps), 1 - eps
+    return d
 
 
 def write(df: pd.DataFrame, sample: pd.DataFrame, path: str) -> list[str]:

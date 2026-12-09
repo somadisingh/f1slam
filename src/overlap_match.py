@@ -10,10 +10,9 @@
 4. Calibrate on train-train candidates with known answers: positive = same overlap group (stream E links,
    built from identical telemetry samples), negative = different laps (splits/folds.csv lap_id).
 5. Report: share of test clips with a verified train partner, test-test pairs, per-track breakdown.
-Usage: env/bin/python -u -I src/overlap_match.py <index_dir> <train_groups.csv> <folds.csv> <out_dir>
+Usage: python -u -I src/overlap_match.py <index_dir> <train_groups.csv> <folds.csv> <out_dir>
 """
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 import faiss

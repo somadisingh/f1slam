@@ -9,7 +9,7 @@ Per frame we store
 Shard k of n over the sorted list of all clips; written in parts of PART clips so a restarted job resumes.
 Output: <out>/shard{k}_part{j:03d}.npz with clip_ids, split (0 train / 1 test), n_frames (decoded frames per clip),
 offsets (into the sampled rows), frame_idx (int32), desc, cls.
-Usage: env/bin/python -u -I src/a1_embed.py <data_dir> <out_dir> <k> <n> <workers> [max_clips]
+Usage: python -u -I src/a1_embed.py <data_dir> <out_dir> <k> <n> <workers> [max_clips]
 """
 import os
 import sys

@@ -1,38 +1,32 @@
-"""SIFT end placement features for the end stacker.
+"""SIFT end placement features for the end stacker (src/end_stack.py).
 
 For each clip end (first / last frame) match the frame against frames of other train laps of the same circuit within
 +-W m of a prior position, take the parabolic peak of the inlier-count curve per ref lap and the inlier-weighted mean
 over up to NLAP laps. Output is the matched position as a track fraction, unwrapped near the prior.
 
-Roles and priors (pre-stack path_audio RATE=1 rows):
-  oof  : preds/end_stack/oof_rows_v4r.csv  (fold >= 0); refs exclude same (track, group_id) and all holdout laps
-  ho   : preds/end_stack/ho_rows_v4r1.csv  (fold == -1); refs exclude all holdout laps
-  test : preds/sub/sub_v4r_pa.csv          (seen circuits only); refs = any train lap
+Roles and priors (pre-stack path_audio rows, src/path_audio.py):
+  oof  : OOF rows (fold >= 0); refs exclude the same (track, group_id) and all holdout laps
+  ho   : holdout rows; refs exclude all holdout laps
+  test : test rows (seen circuits only); refs = any train lap
 
-Usage: sift_ends.py SHARD NSHARD [NPROC]   -> work/sift_ends/shard_XXX.csv
-
-Env SIFT_PRIOR=v5m centres the search on the new-A1 pre-stack rows (preds/a1_mlpe/v5m_*_v4e*, from output/a1_mlpe on
-main) and writes work/sift_ends_v5m/. Env SIFT_ONLY=<csv with role,clip_id,end> restricts the task list (patch runs for
-ends whose centre moved).
+usage: python -I src/sift_ends.py <data> <oof_rows.csv> <ho_rows.csv> <test_rows.csv> <out_dir> <shard> <nshard>
+           [nproc] [only.csv]
+  only.csv (role, clip_id, end) restricts the task list. The shipped features are two passes: priors from an earlier
+  A1 (dir 1), then the fused-A1 rows for the ends whose centre moved (dir 2, overrides dir 1 in the stacker).
 """
 import os, sys, glob, time, numpy as np, pandas as pd, cv2
 from multiprocessing import Pool
 
-R = "/scratch/pa2753/f1"; D = f"{R}/data"
-PRIOR = os.environ.get("SIFT_PRIOR", "v4r")
-OUT = f"{R}/work/sift_ends" + ("" if PRIOR == "v4r" else f"_{PRIOR}")
+D, OOF, HO, TEST, OUT = sys.argv[1:6]
 W, NLAP, Y0, Y1, MAXF, MIN_INL = 30.0, 5, 0.07, 0.47, 120, 15
 
 tr = pd.read_csv(f"{D}/train.csv").set_index("clip_id")
-fo = pd.read_csv(f"{R}/repo/splits/folds.csv").set_index("clip_id")
+fo = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../splits/folds.csv")).set_index("clip_id")
 L = {}
 for f in glob.glob(f"{D}/tracks/*.csv"):
     m = pd.read_csv(f); xy = m[["x_m", "y_m"]].to_numpy()
     L[m.track.iloc[0]] = np.linalg.norm(np.diff(np.r_[xy, xy[:1]], axis=0), axis=1).sum()
-PF = {"v4r": ("preds/end_stack/oof_rows_v4r.csv", "preds/end_stack/ho_rows_v4r1.csv", "preds/sub/sub_v4r_pa.csv"),
-      "v5m": ("preds/a1_mlpe/v5m_oof_rows_v4e.csv", "preds/a1_mlpe/v5m_ho_rows_v4e.csv",
-              "preds/a1_mlpe/v5m_sub_v4e_pathaudio_ends.csv")}[PRIOR]
-PRI = {k: pd.read_csv(f"{R}/{f}").set_index("clip_id") for k, f in zip(("oof", "ho", "test"), PF)}
+PRI = {k: pd.read_csv(f).set_index("clip_id") for k, f in zip(("oof", "ho", "test"), (OOF, HO, TEST))}
 PRI["test"] = PRI["test"][PRI["test"].track.isin(tr.track.unique())]
 tel = pd.read_csv(f"{D}/train_telemetry.csv", usecols=["clip_id", "track_fraction"])
 FR = {c: g.to_numpy() for c, g in tel.groupby("clip_id").track_fraction}
@@ -138,14 +132,14 @@ def tasks():
         for c in sorted(PRI[role].index):
             if role != "test" and c not in FR: continue
             T += [(role, c, False), (role, c, True)]
-    if os.environ.get("SIFT_ONLY"):
-        keep = set(pd.read_csv(os.environ["SIFT_ONLY"]).apply(lambda r: (r.role, r.clip_id, r.end == "end"), axis=1))
+    if len(sys.argv) > 9:
+        keep = set(pd.read_csv(sys.argv[9]).apply(lambda r: (r.role, r.clip_id, r.end == "end"), axis=1))
         T = [t for t in T if t in keep]
     return T
 
 
 if __name__ == "__main__":
-    sh, nsh = int(sys.argv[1]), int(sys.argv[2]); npr = int(sys.argv[3]) if len(sys.argv) > 3 else 16
+    sh, nsh = int(sys.argv[6]), int(sys.argv[7]); npr = int(sys.argv[8]) if len(sys.argv) > 8 else 16
     os.makedirs(OUT, exist_ok=True); out = f"{OUT}/shard_{sh:03d}.csv"
     if os.path.exists(out): print("exists", out); sys.exit(0)
     T = tasks()[sh::nsh]; t0 = time.time(); rows = []

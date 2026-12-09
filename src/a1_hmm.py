@@ -1,4 +1,4 @@
-"""A1 step 4: per-track HMM over 5 m lap bins on top of the cached kNN; OOF / holdout / test predictions.
+"""A1 decoding: per-track HMM over 5 m lap bins on top of the cached kNN (src/a1_knn.py); OOF / holdout / test rows.
 
 Per sampled frame (5 fps) the K neighbours give an emission density over (track, bin):
   w_j = softmax(BETA * sim_j) over the K neighbours;  dens(k, b) = sum_{j: track_j = k} w_j N(b; bin(frac_j), SIG)
@@ -6,13 +6,12 @@ Per sampled frame (5 fps) the K neighbours give an emission density over (track,
 Transition between sampled frames (dt seconds): advance by D bins, D ~ N(v(b) dt / BIN, (CV * mu + S0)^2), D >= 0,
 with v(b) the median train speed at that lap position (holes interpolated). No start/finish crossing.
 Track posterior: forward log-likelihood per candidate track, softmax with temperature TEMP.
-Path for a track: Viterbi bins -> metres at the sampled times -> extended to T = n_frames / 50 with the speed
-profile; fs = position at t = 0, fe = position at T; f25..f75 = fractions at 0.25T..0.75T; x/y from the map.
-fs_sd_m from the forward-backward marginal at t = 0; span_sd_m = heuristic (0.03 * span + 3 m).
-Outputs (contract, PLAN section 4): <out>/{oof,holdout,test}.parquet, submission.csv, eval_*.csv.
-Usage: env/bin/python -u -I src/a1_hmm.py <emb_dir> <data_dir> <out_dir> [desc=emb] [workers=11] [key=val ...]
+Ends for a track: Viterbi bins -> metres at the sampled times, extended to T = n_frames / 50 with the speed profile;
+fs = position at t = 0, fe = position at T. Path points f25..f75 (fractions at 0.25T..0.75T) come from a continuous
+refit of the trajectory (refine); x/y from the map. fs_sd_m from the forward-backward marginal at t = 0.
+Writes <out>/{oof,holdout,test}.parquet and eval_oof.csv.
+Usage: python -u -I src/a1_hmm.py <emb_dir> <data_dir> <out_dir> [workers]
 """
-import os
 import sys
 import time
 from multiprocessing import get_context
@@ -23,14 +22,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from metric import score  # noqa: E402
-from submission import TRACKS, track_csv, write  # noqa: E402
+from submission import TRACKS, track_csv  # noqa: E402
 
-P = dict(BIN=5.0, BETA=50.0, SIG=1.5, EPS=0.1, CV=0.12, S0=0.6, TEMP=1.0, MIN_MASS=0.02, MAX_TRACKS=4, REFINE=0, WIN=15.0,
-         LAPDEDUP=0, LAPBIN=25.0, RRG=0.0, RRONLY=0)
-# LAPDEDUP=1 (Codex review idea 2): neighbours from one reference lap within one LAPBIN-metre bin count once (the
-# max-weight one). Needs A1_LAPFILE = npz with nbr_lap (analysis/knn_lapid.py). Default 0 = unchanged behaviour.
-# RRG > 0: local-feature re-ranking (analysis/rerank_lf.py, env A1_RRFILE): logit += RRG * log1p(SIFT inliers);
-# RRONLY=1: in verified frames only the verified candidates vote. Defaults 0 = unchanged behaviour.
+P = dict(BIN=5.0, BETA=50.0, SIG=1.5, EPS=0.1, CV=0.12, S0=0.6, TEMP=1.0, MIN_MASS=0.02, MAX_TRACKS=4, WIN=15.0)
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 G = {}  # globals shared with workers (fork)
 
@@ -165,35 +159,14 @@ def refine(pos, times, tt, ii, jj, nf, w, L, t):
     return a + s_ * np.interp(tt, tg, d)
 
 
-def lap_dedup(w, nt, nf, nl):
-    """Zero all but the max-weight neighbour in each (frame, reference lap, LAPBIN bin); unknown laps (< 0) untouched."""
-    ii, jj = np.nonzero((nl >= 0) & (w > 0))
-    if not len(ii):
-        return w
-    b = np.floor(nf[ii, jj] * G["Lk"][nt[ii, jj]] / P["LAPBIN"]).astype(np.int64)
-    key = (ii.astype(np.int64) << 36) | (nl[ii, jj].astype(np.int64) << 13) | b  # lap code < 2^23, bins < 2^13
-    o = np.lexsort((-w[ii, jj], key))
-    ks = key[o]
-    drop = o[np.r_[False, ks[1:] == ks[:-1]]]
-    w = w.copy()
-    w[ii[drop], jj[drop]] = 0
-    return w / w.sum(1, keepdims=True)
-
-
 def decode_clip(c):
     lo, hi = G["off"][c], G["off"][c + 1]
     nt, nf, ns = G["nt"][lo:hi], G["nf"][lo:hi], G["ns"][lo:hi].astype(np.float64)
     times = G["fidx"][lo:hi] / 50.0
     T = G["nframes"][c] / 50.0
-    if "rr" in G:
-        ns = ns + P["RRG"] * np.log1p(G["rr"][lo:hi].astype(np.float64)) / P["BETA"]
-        if P["RRONLY"]:
-            nt = np.where(G["rrv"][lo:hi, None] & ~G["rrc"][lo:hi], -1, nt)
     w = np.exp(P["BETA"] * (ns - ns.max(1, keepdims=True)))
     w[nt < 0] = 0
     w /= w.sum(1, keepdims=True)
-    if P["LAPDEDUP"]:
-        w = lap_dedup(w, nt, nf, G["nl"][lo:hi])
     mass = {k: w[nt == k].sum() / len(w) for k in np.unique(nt[nt >= 0])}
     cands = sorted([k for k, m in mass.items() if m >= P["MIN_MASS"]], key=lambda k: -mass[k])[:P["MAX_TRACKS"]]
     out = {}
@@ -218,48 +191,31 @@ def decode_clip(c):
         v_end = G["prof"][t][min(path[-1], nb - 1)]
         pv = np.r_[pos, pos[-1] + v_end * (T - times[-1])] if T > times[-1] else pos
         pv = np.maximum.accumulate(np.clip(pv, 0, L))
-        if P["REFINE"]:  # 1: refined trajectory for everything; 2: refined for the path only (fs/fe from Viterbi)
-            pr = np.maximum.accumulate(np.clip(refine(pos, times, tt, ii, jj, nf, w, L, t), 0, L))
-            pp = pr if P["REFINE"] == 1 else pv
-        else:
-            pr = pp = pv
-        fs, fe = pp[0] / L, np.interp(T, tt, pp) / L
+        pr = np.maximum.accumulate(np.clip(refine(pos, times, tt, ii, jj, nf, w, L, t), 0, L))  # path points
+        fs, fe = pv[0] / L, np.interp(T, tt, pv) / L
         f6 = np.interp(QS * T, tt, pr) / L
         centres = (np.arange(nb) + 0.5) * P["BIN"]
         m0 = (g0 * centres).sum()
         sd0 = np.sqrt((g0 * (centres - m0) ** 2).sum())
         out[k] = dict(ll=ll, fs=fs, fe=fe, f6=f6, fs_sd_m=sd0, span_m=(fe - fs) * L)
-        if G.get('TRAJ'):  # chain decoding (src/chain_a1.py)
-            out[k].update(tt=tt, pp=pp, pr=pr, L=L)
+        if G.get("TRAJ"):  # chain decoding (src/chain_a1.py)
+            out[k].update(tt=tt, pv=pv, L=L)
     return c, out
 
 
 def main():
     E, DATA, OUT = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-    desc = sys.argv[4] if len(sys.argv) > 4 else "emb"
-    workers = int(sys.argv[5]) if len(sys.argv) > 5 else 11
-    for kv in sys.argv[6:]:
-        k, v = kv.split("=")
-        P[k] = type(P[k])(v)
-    print("params", P, flush=True)
+    workers = int(sys.argv[4]) if len(sys.argv) > 4 else 11
     OUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     z = np.load(E / "a1_frames.npz")
-    kn = np.load(E / f"a1_knn_{desc}.npz")
+    kn = np.load(E / "a1_knn_emb.npz")
     G.update(off=z["offsets"], fidx=z["frame_idx"], nframes=z["n_frames"], nt=kn["nbr_track"], nf=kn["nbr_frac"],
              ns=kn["nbr_sim"])
     ids, split, cfold = z["clip_ids"], z["split"], kn["clip_fold"]
     maps = load_maps(DATA)
     seen = sorted({TRACKS[k] for k in np.unique(z["frame_track"]) if k >= 0})
     G["maps"], G["prof"] = maps, speed_profiles(DATA, maps, seen)
-    if P["LAPDEDUP"]:
-        G["nl"] = np.load(os.environ["A1_LAPFILE"])["nbr_lap"]
-        G["Lk"] = np.array([maps[t][2] for t in TRACKS])
-        assert G["nl"].shape == G["nt"].shape and P["LAPBIN"] >= 2.0
-    if P["RRG"] or P["RRONLY"]:
-        rr = np.load(os.environ["A1_RRFILE"])
-        G.update(rr=rr["inl"], rrc=rr["cand"], rrv=rr["ver"])
-        assert G["rr"].shape == G["nt"].shape
     G["B_all"] = sum(int(np.ceil(maps[t][2] / P["BIN"])) for t in seen)
     print(f"{len(ids)} clips, seen tracks {len(seen)}, B_all {G['B_all']}, {time.time() - t0:.0f}s", flush=True)
 
@@ -305,7 +261,6 @@ def main():
         d = df[mask].copy()
         d.to_parquet(OUT / f"{name}.parquet")
         if name == "holdout":
-            print("holdout predictions saved (not scored here; frozen until final selection)", flush=True)
             continue
         tp = {}
         tg = tel[tel.clip_id.isin(d.index)]
@@ -332,19 +287,8 @@ def main():
         pt = per.groupby("track").agg(n=("score", "size"), score=("score", "mean"), acc=("ok", "mean"),
                                       start_med=("e_start", "median"))
         print(pt.round(3).to_string(), flush=True)
-    d = df[df.fold == 99].copy()
-    d.to_parquet(OUT / "test.parquet")
-    sub = d[["track", "fraction_start", "fraction_end"] + [f"{a}{j}" for j in range(1, 7) for a in "xy"]].copy()
-    print(f"test clips with no seen-track candidate (fallback needed): {int(sub.track.isna().sum())}", flush=True)
-    sub["track"] = sub.track.fillna("2025_las_vegas")  # placeholder; open-set handling is A4 / Track B
-    sub = sub.fillna(0.0)
-    if not len(sub):
-        print("no test clips in this run; submission not written", flush=True)
-        return
-    warns = write(sub.reset_index(), pd.read_csv(DATA / "sample_submission.csv"), OUT / "submission.csv")
-    print("submission warnings:", warns, flush=True)
+    df[df.fold == 99].to_parquet(OUT / "test.parquet")
     print(f"done {time.time() - t0:.0f}s", flush=True)
-
 
 if __name__ == "__main__":
     main()

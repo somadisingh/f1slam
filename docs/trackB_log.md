@@ -704,3 +704,36 @@ Noisy sim (`hpc/dm_sim_ab.sbatch`: NOISE_LAP 0.02, NOISE_CLIP 0.03, YAW_LAG 0.15
 - **§12.3 audit passes.** The sign is right: corr(heading rate, map k·v) = +0.94…+0.97 on all 20 circuits, and a flipped fit collapses. The wrap is circular (FFT correlation, `% Lc`). Two small mismatches turned up: fit offsets use 5 m bins, but map bins are L/n (end-of-lap error L − n·5 = 0–4.75 m; dutch 2.6, miami 0.07, são paulo 0.5); and the map's `fraction` column differs from arc length / L by up to 3.8 m (hungarian). Fixing either doesn't help (refine with R_SD = 15 absorbs the first), so both fixes stay off.
 - **L3 robust likelihood: fail.** +0.0006 against a +0.002 bar.
 - **L1 essential-matrix VO yaw: killed.** `analysis/trackb_probes/vo_yaw.py`: 200 clips, pair failures 11 % (median 5 %). Residual sd of yaw rate vs telemetry: VO 0.416 rad/s vs HGB 0.162 (2.3× worse). Per-circuit best-lag spread: VO 0.68 s vs HGB 0.20 s. Per-pair corr with the true heading change has median 0.01, varying from −0.3 to +0.7 between clips. Even the median horizontal SIFT flow on the same band only reaches corr 0.5–0.7 (`vo_dbg.py`). Sparse geometry on the top band can't beat the learned dense-flow yaw. L2 and L4 were gated on L1, so they don't run.
+
+## 34. Code cleanup and reproduction of v5o (2026-12-08)
+
+- `main` now holds only the submitted pipeline: `run.sh` and `src/`. The analysis scripts, probes, Slurm files, the
+  unseen-circuit chain, PLAN/HANDOFF and the audits were removed; they remain on the `backup` branch and in git
+  history. This log is the record of everything tried. The flags of experiments that didn't ship were removed from the
+  kept scripts, with the production values fixed: path_audio RATE / FSFE / W 0.7 / WF 0.5; frame_align SEG with
+  QSTEP 2; end_stack ITER 600 / LR 0.03 / LEAF 63, PATH_TARGET_DT 0.02, SPAN_MODE 2 whenever SIFT features are given;
+  anchors REL 0.02 / SB 3, no path anchoring; telemetry shape w = 1.
+- Renames: `analysis/rebuild_inputs.py` → `src/a1_rows.py`, `path_shape_tel.py` → `path_shape.py`,
+  `exact_xy_copy.py` → `exact_xy.py`. `seam_fix.py`, `merge_anchor_rows.py` and the assemble step of
+  `rebuild_v4e_v4j.sh` became `src/assemble.py`.
+- The unseen rows are a frozen input, `inputs/unseen_rows_v4m.csv`: v4m's 3,332 unseen rows, byte for byte.
+- Reproduction on burst from the cached features (`run.sh`, job 66683, n2c48m24), compared with the files of the
+  original runs:
+
+  | stage | result |
+  |---|---|
+  | `a1_hmm`, `chain_a1` (oof / holdout / test parquet) | byte-identical to `preds/A1_mlpe_r2`, `preds/A1_mlpe_chain_pp` |
+  | `a1_rows` | `a1_oof.csv`, `a1_holdout.parquet` identical; `a1_test.csv` seen rows identical (unseen rows now v4m's) |
+  | `path_audio` | OOF and holdout identical; test seen rows identical |
+  | `frame_align` | 4 sampled tasks (Spanish chunk 1 at SEG 2/1/4, Monaco chunk 0 at SEG 2) identical to `align_seg*full` |
+  | base stacker | seen rows identical to `sub_v4h2_3align.csv`; assembled + seam-fixed = `sub_v5l` (15f62e73) exactly |
+  | `assemble` with v5m's anchor rows | `sub_v5m` (02abf6e6) exactly |
+  | `exact_xy` on the original v5n | `sub_v5o` (591cd4ca) exactly |
+  | full `run.sh` (final stacker with the SIFT release `sift-ends-v5n` → path_shape → assemble → exact_xy) | `sub_anchored.csv` = v5n (7dd9321f), `sub_v5o.csv` = v5o (591cd4ca), both exact; holdout +0.0065 |
+  | `anchor_seen` | 514 anchored rows vs 519, 57 rows differ |
+
+  The anchor difference is in the frame matches, not the fit. Fitting v5m's own `anchors_test.npz` with this code gives
+  `rows_v5l.csv` exactly (efe0e9ad). That npz was computed in the v4l step of `v5m_burst`, which reused it for v5l, and the
+  Torch rerun also got 514. So the anchor rows ship as `inputs/anchor_rows_v5m.csv`, as v5n pinned them.
+  `anchor_seen` now keeps telemetry as arrays and fills the frame DB in place: the old version paged at the 20 GB limit
+  on Las Vegas. The values are unchanged.

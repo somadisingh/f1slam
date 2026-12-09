@@ -1,9 +1,8 @@
 """Fused A1 descriptor: MegaLoc (PCA-512, from src/a1_pca.py) + PE-core pool (src/pe_embed.py), for every frame.
 
-Each part L2-normalised, concatenated, re-normalised (cosine = mean of the two cosines), fp16, 1536-d; the best
-variant of the backbone pilot (src/pilot_eval.py, "ml+pe"). Writes <out_dir>/a1_frames.npz with the same keys as
-the MegaLoc one, so src/a1_knn.py / a1_hmm.py / chain_a1.py run on it unchanged (desc = emb).
-Usage: env/bin/python -u -I src/fuse_pe.py <a1_emb_dir> <pe_dir> <out_dir>
+Each part L2-normalised, concatenated, re-normalised (cosine = mean of the two cosines), fp16, 1536-d.
+Writes <out_dir>/a1_frames.npz with the same keys as the MegaLoc one (src/a1_knn.py, a1_hmm.py, chain_a1.py read it).
+Usage: python -u -I src/fuse_pe.py <megaloc_dir> <pe_dir> <out_dir>
 """
 import sys
 from pathlib import Path
