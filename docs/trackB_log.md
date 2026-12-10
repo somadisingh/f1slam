@@ -725,6 +725,8 @@ vs `work/o2/stack/*_s.csv`), scored with `analysis/addon_eval.py` (Torch `work/b
   +0.00007; bag+O2 only +0.00017 / +0.00008 (holdout CI spans 0); 5-way with leaf31/it1200 +0.00005 / −0.00002.
   `output/sub/sub_v5r_blend3.csv` md5 f39294eb9c61dbfe279c7d8fb783e205: same 5,951 seen rows changed as v5q
   (|Δfraction| vs v5q median 3e-5, max 0.0016); everything else identical to v5o.
+- **v5r public LB 0.92195** (user-reported, 2026-12-09): +0.00020 vs v5q, +0.00026 vs v5o. New best; larger than the
+  +0.00004 expected.
 
 ## Running now (claims, so we don't duplicate)
 
