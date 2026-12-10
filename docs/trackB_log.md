@@ -717,6 +717,8 @@ vs `work/o2/stack/*_s.csv`), scored with `analysis/addon_eval.py` (Torch `work/b
   `output/sub/sub_v5q_blend50.csv` md5 ce47fbee19a5e8c74d2c30ed1df72037 (not committed). vs v5o: the same 5,951 seen rows
   as v5p change, each exactly halfway between v5o and v5p (fraction error ≤ 1e-6); unseen, anchor and exact rows identical;
   no track changes.
+- **Public LB 0.92175** (user-reported, 2026-12-09): +0.00006 vs v5o (0.92169), new best. Direction confirmed; about half
+  the +0.0001 expected, within public noise.
 
 ## Running now (claims, so we don't duplicate)
 
