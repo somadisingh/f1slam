@@ -698,6 +698,26 @@ Test A1 input: lap25 on seen rows, old values kept on unseen (3,332), exact (638
 - **Public LB 0.92140** (user-reported, 2026-12-09): −0.00029 vs v5o (0.92169). Confirms the gate; worse than the holdout
   estimate (−0.00008). Lap-vote A1 is closed.
 
+## 38. v5q: 50/50 blend of v5n and the lap-vote rebuild (2026-12-09) — passes the gate
+
+The O2 rows lose alone, but their errors differ from v5n's, so averaging should help. `analysis/blend_rows.py`
+(circular mean of fractions, linear mean of x1..y6) on the stacker+shape rows (`work/addons/span2_sift/*_shape_w1.0.csv`
+vs `work/o2/stack/*_s.csv`), scored with `analysis/addon_eval.py` (Torch `work/blend`):
+
+| arm (w = weight on O2) | OOF delta vs v5n [95 % CI] | holdout delta [95 % CI] |
+|---|---|---|
+| w 0.25 | +0.00022 [+0.00018, +0.00026], folds all > 0 | +0.00017 [+0.00009, +0.00024] |
+| **w 0.50** | **+0.00031 [+0.00023, +0.00038]**, folds +0.00043 / +0.00034 / +0.00024 / +0.00031 / +0.00030 | **+0.00021 [+0.00007, +0.00035]** |
+| w 0.75 | +0.00024 [+0.00013, +0.00036] | +0.00012 [−0.00009, +0.00033] |
+| w 1.00 (O2 alone) | +0.00007 [−0.00007, +0.00022] | −0.00010 [−0.00037, +0.00019] |
+
+- w 0.5 passes §14.4 (both CIs > 0, all folds up). w was picked on OOF; holdout agrees. Est-LB +0.0002…+0.0003; seen
+  steps have realised about half on LB, so expect about +0.0001.
+- Test: blend of the two test stacks → `post.sh` (ANCHOR_ROWS = v5m rows) → `exact_xy_copy.py build` (399 copied).
+  `output/sub/sub_v5q_blend50.csv` md5 ce47fbee19a5e8c74d2c30ed1df72037 (not committed). vs v5o: the same 5,951 seen rows
+  as v5p change, each exactly halfway between v5o and v5p (fraction error ≤ 1e-6); unseen, anchor and exact rows identical;
+  no track changes.
+
 ## Running now (claims, so we don't duplicate)
 
 - *Done 2026-12-04:* PLAN §13.1 depth far-pixel yaw features (`f1slam-b7`) — fails the gate, see §33.
