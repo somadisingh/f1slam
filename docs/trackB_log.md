@@ -719,6 +719,12 @@ vs `work/o2/stack/*_s.csv`), scored with `analysis/addon_eval.py` (Torch `work/b
   no track changes.
 - **Public LB 0.92175** (user-reported, 2026-12-09): +0.00006 vs v5o (0.92169), new best. Direction confirmed; about half
   the +0.0001 expected, within public noise.
+- **v5r: 3-way equal blend** (v5n + O2 + `work/addons2/bag5_f07_don`, the §30 bagging+DONOR stacker that missed the gate
+  alone), `work/blend/blendn.py`. Vs v5q: OOF +0.00013 [+0.00010, +0.00016], folds +0.00015 / +0.00017 / +0.00014 /
+  +0.00017 / +0.00014; holdout +0.00009 [+0.00003, +0.00016] → passes. Other arms vs v5q: O2 weight 2 of 4 +0.00012 /
+  +0.00007; bag+O2 only +0.00017 / +0.00008 (holdout CI spans 0); 5-way with leaf31/it1200 +0.00005 / −0.00002.
+  `output/sub/sub_v5r_blend3.csv` md5 f39294eb9c61dbfe279c7d8fb783e205: same 5,951 seen rows changed as v5q
+  (|Δfraction| vs v5q median 3e-5, max 0.0016); everything else identical to v5o.
 
 ## Running now (claims, so we don't duplicate)
 
