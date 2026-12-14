@@ -1,13 +1,14 @@
-# Python 3.11. CPU stages (run.sh, unseen/): numpy, pandas, pyarrow, scipy, scikit-learn.
+# Versions of the Torch environment the submission was built and verified with (Python 3.11).
+# CPU stages (run.sh, unseen/): numpy, pandas, pyarrow, scipy, scikit-learn.
 # GPU / video stages (src/a1_embed.py, src/pe_embed.py, src/a1_knn.py, src/thumbs.py, src/audio_*.py, unseen/flow_feats.py):
 # torch, timm, faiss, av, opencv.
-numpy
-pandas
-pyarrow
-scipy
-scikit-learn>=1.4   # HistGradientBoostingRegressor(max_features=...) in src/end_stack.py
-opencv-python-headless
-av
-torch
-timm>=1.0           # vit_pe_core_large_patch14_336.fb (PE-core)
-faiss-gpu           # or faiss-cpu
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+scipy==1.18.1
+scikit-learn==1.9.1
+opencv-python-headless==5.1.0
+av==19.0.2
+torch==2.15.0
+timm==1.0.31
+faiss-gpu==1.16.0   # or faiss-cpu
