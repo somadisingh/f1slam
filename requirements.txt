@@ -1,0 +1,13 @@
+# Python 3.11. CPU stages (run.sh, unseen/): numpy, pandas, pyarrow, scipy, scikit-learn.
+# GPU / video stages (src/a1_embed.py, src/pe_embed.py, src/a1_knn.py, src/thumbs.py, src/audio_*.py, unseen/flow_feats.py):
+# torch, timm, faiss, av, opencv.
+numpy
+pandas
+pyarrow
+scipy
+scikit-learn>=1.4   # HistGradientBoostingRegressor(max_features=...) in src/end_stack.py
+opencv-python-headless
+av
+torch
+timm>=1.0           # vit_pe_core_large_patch14_336.fb (PE-core)
+faiss-gpu           # or faiss-cpu

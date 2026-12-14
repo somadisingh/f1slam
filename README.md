@@ -6,7 +6,11 @@ From a 5–15 s F1 onboard clip, predict the circuit, where on the lap the clip 
 points the car drove through. Data: `pxndey/csgy6643-p5` on Hugging Face (288 GB of video, kept on the NYU burst HPC
 under `/scratch/ss20288/f1/data`, never in this repo).
 
-Final submission: `sub_v5o.csv` (md5 `591cd4ca…`), public LB 0.92169. The history of every approach we tried, kept or
+Team: Preyansh Agrawal (pa2753), Somaditya (ss20288).
+
+Final submission: `sub_v5r.csv` (md5 `f39294eb…`), public LB 0.92195. It is an equal blend of three seen-circuit
+stacker arms (below); the v5n arm alone is the previous best, `sub_v5o.csv` (md5 `591cd4ca…`, public LB 0.92169), which
+`run.sh` also writes. The history of every approach we tried, kept or
 dropped, is in `docs/trackB_log.md` (the build log) and `docs/holdout_log.md` (the holdout scores).
 
 ## Pipeline
@@ -16,8 +20,9 @@ Test clips come in three kinds, handled separately and joined by `src/assemble.p
 - **Exact-footage clips (638).** Their video is part of a train clip. The labels are copied from that train clip
   (`inputs/exact_footage_638.csv`), and `src/exact_xy.py` replaces the six path points with the lap's own telemetry xy.
 - **Unseen circuits (3,332 clips: Dutch, Miami, São Paulo).** No train video exists for these circuits. Their rows
-  are a frozen input, `inputs/unseen_rows_v4m.csv`, produced on the Torch cluster by geometry/audio map-matching.
-  That code is not in this branch; see `docs/trackB_log.md` and the `backup` branch.
+  are a frozen input, `inputs/unseen_rows_v4m.csv`, produced on the Torch cluster by whole-drive map matching
+  (audio distance + yaw against the circuit maps), pseudo-label refinement and a residual stacker trained on simulated
+  unseen circuits. The code and the step order are in `unseen/` (see `unseen/README.md`).
 - **Seen circuits (the rest).** These go through the chain below:
 
 | Stage | Script | What it does |
@@ -29,6 +34,9 @@ Test clips come in three kinds, handled separately and joined by `src/assemble.p
 | Stacker | `end_stack` | Gradient boosting on the residual along-track errors of start, end and path points |
 | Anchors | `anchor_seen` | Partial train-footage frame matches pin start and end where they exist |
 | Telemetry shape | `path_shape` | Six points replaced by the donor-lap median shape at the same fractions |
+| Lap-vote arm | `knn_lapid`, `a1_hmm`/`chain_a1` (`LAPDEDUP=1 LAPBIN=25`), then the stages above | A1 where neighbours from one reference lap within 25 m count once; the same chain on its rows |
+| Bagged arm | `donor_path`, `end_stack` (`NBAG=5 MAXF=0.7 DONOR=…`), `path_shape` | Stacker averaged over 5 seeds with 70 % feature subsampling, plus path-point features from other laps' telemetry timing |
+| Blend | `blend` | Equal-weight blend of the three arms' rows (circular mean of fractions, mean of x/y) |
 | Submission | `assemble`, `exact_xy` | Joins the three kinds, fixes lap-seam crossings, copies exact-footage xy |
 
 The anchor rows were fitted once, on the base stacker's rows (v5m), and the final build reuses them. They are shipped as
@@ -36,8 +44,8 @@ The anchor rows were fitted once, on the base stacker's rows (v5m), and the fina
 
 ## Run
 
-`run.sh` runs everything from the A1 kNN output to `sub_v5o.csv` on CPU (one 24-core node, under an hour when the
-frame alignment is cached). Each stage skips when its output exists, so a rerun resumes.
+`run.sh` runs everything from the A1 kNN output to `sub_v5r.csv` on CPU (one 24-core node; a few hours, most of it the
+frame alignment of the lap-vote arm when that is not cached). Each stage skips when its output exists, so a rerun resumes.
 
 ```bash
 DATA=/scratch/ss20288/f1/data CACHE=/path/to/cache OUT=/path/to/out PY=/scratch/ss20288/f1/env/bin/python bash run.sh
@@ -55,6 +63,7 @@ DATA=/scratch/ss20288/f1/data CACHE=/path/to/cache OUT=/path/to/out PY=/scratch/
 | `thumbs/{train,test}/<clip>.npy` | `thumbs` (96x24 frame thumbnails) |
 | `sift/sift_ends`, `sift/sift_ends_v5m` | `sift_ends` (SIFT end matches; second dir re-centred on the fused-A1 rows); release `sift-ends-v5n` |
 | `align/align_seg{2,1,4}` (optional) | `frame_align`; `run.sh` computes it when absent (180 CPU tasks) |
+| `align_lap/align_seg{2,1,4}` (optional) | the same for the lap-vote arm's rows |
 
 Every script's docstring gives its usage. The files in `inputs/` are frozen outputs of earlier steps:
 `exact_footage_638.csv` and `overlap_detect.csv` from `overlap_detect`, `anchor_rows_v5m.csv` from `anchor_seen`, and
@@ -79,8 +88,22 @@ Two things are not bit-exact:
 
 | Path | Contents |
 |---|---|
-| `run.sh` | Seen-circuit pipeline driver, cached features → `sub_v5o.csv` |
+| `run.sh` | Seen-circuit pipeline driver, cached features → `sub_v5o.csv` → `sub_v5r.csv` |
 | `src/` | Pipeline code; `metric.py` re-implements the official metric, `submission.py` validates submissions |
+| `unseen/` | Unseen-circuit pipeline that made `inputs/unseen_rows_v4m.csv` |
+| `requirements.txt` | Python packages |
 | `inputs/` | Frozen inputs (exact-footage labels, overlap scores, anchor rows, unseen-circuit rows) |
 | `splits/folds.csv` | CV split |
 | `docs/` | Build log and holdout log |
+
+## Pretrained models
+
+No external data was used: every model below is used as published, and everything trained here is trained on the
+competition's train split only.
+
+| Model | Used for | Link | Trained on |
+|---|---|---|---|
+| MegaLoc (DINOv2-B backbone) | A1 frame descriptors (`a1_embed`), also the unseen-circuit stitching | https://github.com/gmberton/MegaLoc (`torch.hub`, clone into the hub dir as `gmberton_MegaLoc_main`) | DINOv2 fine-tuned for visual place recognition on public street-level datasets (see the MegaLoc paper) |
+| DINOv2 ViT-B/14 | Backbone of MegaLoc; its CLS token is kept as a second descriptor | https://github.com/facebookresearch/dinov2 | LVD-142M (self-supervised) |
+| PE-core-L/14 (Perception Encoder) | Second A1 descriptor fused with MegaLoc (`pe_embed`, timm `vit_pe_core_large_patch14_336.fb`) | https://github.com/facebookresearch/perception_models | Contrastive image–text (and video) pretraining by Meta |
+| Depth Anything V2 Small | One rejected experiment only (trackB_log §33), not in the submission | https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf (Apache-2.0) | Synthetic labelled + pseudo-labelled real images |

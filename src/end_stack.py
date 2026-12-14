@@ -19,7 +19,12 @@ usage: python -I src/end_stack.py <data> <oof_rows.csv> <oof_speed.npz> <ho_rows
   sift_dirs (":"-joined, later dirs override earlier ones per end) switch on the production stacker: SIFT end features
   and the end shift as the mean of the direct end model and start + span model. Without them: the base stacker, whose
   rows the anchors (src/anchor_seen.py) are fitted on.
+env (opt-in, used by the bagged arm of the final blend; defaults reproduce the single model):
+  NBAG, MAXF   average NBAG fits (seeds 0..NBAG-1) with feature subsampling MAXF
+  DONOR        ":"-joined src/donor_path.py tables (oof, holdout, test); adds per-point path features p_dd (donor-timing
+               fraction minus the row's point, m), p_dq (donor IQR, m), p_dn (donor laps)
 """
+import os
 import sys
 from pathlib import Path
 
@@ -39,6 +44,10 @@ PATH_TARGET_DT = 0.02  # path-point training targets at q * (duration + 20 ms), 
 QS = np.array([0.25, 0.35, 0.45, 0.55, 0.65, 0.75])
 COLS = [c for k in range(1, 7) for c in (f"x{k}", f"y{k}")]
 BIN = 2.0
+NBAG = int(os.environ.get("NBAG", "1"))
+MAXF = float(os.environ.get("MAXF", "1.0"))
+DON = (pd.concat([pd.read_csv(f) for f in os.environ["DONOR"].split(":")]).drop_duplicates("clip_id", keep="last")
+       .set_index("clip_id") if os.environ.get("DONOR") else None)
 
 tr = pd.read_csv(DATA / "train.csv").set_index("clip_id")
 fo = pd.read_csv(Path(__file__).resolve().parents[1] / "splits/folds.csv").set_index("clip_id")
@@ -226,10 +235,29 @@ def true_paths(ids):
     return tp
 
 
-def model():
+def hgb(seed=0, max_features=1.0):
     return HistGradientBoostingRegressor(loss="absolute_error", max_iter=600, learning_rate=0.03, max_leaf_nodes=63,
                                          min_samples_leaf=40, l2_regularization=1.0, categorical_features=[0],
-                                         random_state=0)
+                                         max_features=max_features, random_state=seed)
+
+
+class Bag:
+    """Mean of NBAG fits with feature subsampling MAXF, seeds 0..NBAG-1."""
+
+    def __init__(self):
+        self.ms = [hgb(k, MAXF) for k in range(NBAG)]
+
+    def fit(self, X, y):
+        for m in self.ms:
+            m.fit(X, y)
+        return self
+
+    def predict(self, X):
+        return np.mean([m.predict(X) for m in self.ms], 0)
+
+
+def model():
+    return Bag() if NBAG > 1 or MAXF < 1 else hgb()
 
 
 def shift(f, d):
@@ -259,6 +287,11 @@ def pfeats(F, rows):
         g["p_ds"] = (fa - rows.fraction_start.to_numpy()) * Lv
         g["p_v"] = [at(t, f, PROF[t][1]) for t, f in zip(rows.track, fa)]
         g["p_k"] = [at(t, f, PROF[t][3]) for t, f in zip(rows.track, fa)]
+        if DON is not None:
+            dn = DON.reindex(rows.index)
+            g["p_dd"] = (dn[f"fd{i}"].to_numpy() - fa) * Lv
+            g["p_dq"] = dn[f"fq{i}"].to_numpy() * Lv
+            g["p_dn"] = dn.n_don.to_numpy()
         out.append(g)
     return pd.concat(out)
 

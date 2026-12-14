@@ -10,6 +10,7 @@ end and six path points off the chain's Viterbi trajectory.
 Usage: python -u -I src/chain_a1.py <emb_dir> <data_dir> <a1_pred_dir> <pairs_same.csv> <out_dir> [workers]
 Writes <out_dir>/{oof,holdout,test}.parquet (= a1_pred_dir's with chain members overridden) and eval_oof.csv.
 """
+import os
 import sys
 import time
 from collections import defaultdict, deque
@@ -51,8 +52,8 @@ def components(pairs, allowed):
 def build(comps, ci, z, kn):
     """Super-clip arrays for the decoder."""
     off_all, fidx_all, nfr = z["offsets"], z["frame_idx"], z["n_frames"]
-    NT, NF, NS = kn["nbr_track"], kn["nbr_frac"], kn["nbr_sim"]
-    off, fidx, nframes, nt, nf, ns = [0], [], [], [], [], []
+    NT, NF, NS, NL = kn["nbr_track"], kn["nbr_frac"], kn["nbr_sim"], kn.get("nbr_lap")
+    off, fidx, nframes, nt, nf, ns, nl = [0], [], [], [], [], [], []
     for comp in comps:
         rows, t = [], []
         for c, p in comp.items():
@@ -65,10 +66,15 @@ def build(comps, ci, z, kn):
         keep = np.r_[True, np.diff(t) >= 1]  # < 0.02 s apart -> same instant
         rows, t = rows[keep], t[keep]
         fidx.append(t); nt.append(NT[rows]); nf.append(NF[rows]); ns.append(NS[rows])
+        if NL is not None:
+            nl.append(NL[rows])
         nframes.append(max(p + nfr[ci[c]] for c, p in comp.items()))
         off.append(off[-1] + len(rows))
-    return dict(off=np.array(off), fidx=np.concatenate(fidx), nframes=np.array(nframes), nt=np.concatenate(nt),
-                nf=np.concatenate(nf), ns=np.concatenate(ns))
+    out = dict(off=np.array(off), fidx=np.concatenate(fidx), nframes=np.array(nframes), nt=np.concatenate(nt),
+               nf=np.concatenate(nf), ns=np.concatenate(ns))
+    if NL is not None:  # lap vote (a1_hmm LAPDEDUP)
+        out["nl"] = np.concatenate(nl)
+    return out
 
 
 def member_preds(comps, res, z, ci, maps):
@@ -120,6 +126,8 @@ def main():
     zz, kk = np.load(E / "a1_frames.npz"), np.load(E / "a1_knn_emb.npz")  # read only what is needed, once
     z = {k: zz[k] for k in ("clip_ids", "split", "offsets", "frame_idx", "n_frames", "frame_track")}
     kn = {k: kk[k] for k in ("nbr_track", "nbr_frac", "nbr_sim", "clip_fold")}
+    if P["LAPDEDUP"]:
+        kn["nbr_lap"] = np.load(os.environ["A1_LAPFILE"])["nbr_lap"]
     ids, split, cfold = z["clip_ids"], z["split"], kn["clip_fold"]
     ci = {c: i for i, c in enumerate(ids)}
     maps = load_maps(DATA)
@@ -132,7 +140,7 @@ def main():
     print(f"chains: OOF {len(comps_tr)} ({sum(map(len, comps_tr))} clips), test {len(comps_te)} "
           f"({sum(map(len, comps_te))} clips), {time.time() - t0:.0f}s", flush=True)
     G.clear()
-    G.update(maps=maps, prof=speed_profiles(DATA, maps, seen), TRAJ=True,
+    G.update(maps=maps, prof=speed_profiles(DATA, maps, seen), TRAJ=True, Lk=np.array([maps[t][2] for t in TRACKS]),
              B_all=sum(int(np.ceil(maps[t][2] / P["BIN"])) for t in seen))
     preds = {}
     for name, comps in (("oof", comps_tr), ("holdout", comps_ho), ("test", comps_te)):
