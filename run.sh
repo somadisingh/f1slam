@@ -87,7 +87,7 @@ have sub_v5o.csv || $PY -I "$SRC/exact_xy.py" "$DATA" sub_anchored.csv "$IN/exac
 
 step "lap arm: lap-vote A1 -> path_audio -> frame alignment -> stacker -> path shape"
 mkdir -p lap/pa
-have lap/knn_lap.npz || $PY -u -I "$SRC/knn_lapid.py" "$CACHE/emb" "$ROOT/splits/folds.csv" lap/knn_lap.npz emb "$DATA"
+have lap/knn_lap.npz || $PY -u -I "$SRC/knn_lapid.py" "$CACHE/emb" "$ROOT/splits/folds.csv" lap/knn_lap.npz emb
 export A1_LAPFILE=$OUT/lap/knn_lap.npz
 have lap/a1_hmm/test.parquet || LAPDEDUP=1 LAPBIN=25 $PY -u -I "$SRC/a1_hmm.py" "$CACHE/emb" "$DATA" lap/a1_hmm "$NPROC"
 have lap/a1/test.parquet || LAPDEDUP=1 LAPBIN=25 $PY -u -I "$SRC/chain_a1.py" "$CACHE/emb" "$DATA" lap/a1_hmm \

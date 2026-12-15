@@ -6,7 +6,7 @@ From a 5–15 s F1 onboard clip, predict the circuit, where on the lap the clip 
 points the car drove through. Data: `pxndey/csgy6643-p5` on Hugging Face (288 GB of video, kept on the NYU burst HPC
 under `/scratch/ss20288/f1/data`, never in this repo).
 
-Team: Preyansh Agrawal (pa2753), Somaditya (ss20288).
+Team "Pedal to the Vettel": Preyansh Agrawal (pa2753), Somaditya Singh (ss20288).
 
 Final submission: `sub_v5r.csv` (md5 `f39294eb…`), public LB 0.92195. It is an equal blend of three seen-circuit
 stacker arms (below); the v5n arm alone is the previous best, `sub_v5o.csv` (md5 `591cd4ca…`, public LB 0.92169), which
@@ -106,4 +106,3 @@ competition's train split only.
 | MegaLoc (DINOv2-B backbone) | A1 frame descriptors (`a1_embed`), also the unseen-circuit stitching | https://github.com/gmberton/MegaLoc (`torch.hub`, clone into the hub dir as `gmberton_MegaLoc_main`) | DINOv2 fine-tuned for visual place recognition on public street-level datasets (see the MegaLoc paper) |
 | DINOv2 ViT-B/14 | Backbone of MegaLoc; its CLS token is kept as a second descriptor | https://github.com/facebookresearch/dinov2 | LVD-142M (self-supervised) |
 | PE-core-L/14 (Perception Encoder) | Second A1 descriptor fused with MegaLoc (`pe_embed`, timm `vit_pe_core_large_patch14_336.fb`) | https://github.com/facebookresearch/perception_models | Contrastive image–text (and video) pretraining by Meta |
-| Depth Anything V2 Small | One rejected experiment only (trackB_log §33), not in the submission | https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf (Apache-2.0) | Synthetic labelled + pseudo-labelled real images |
